@@ -7,7 +7,14 @@ authors = [
     { name = "fritjofbakken", email = "fritjof@live.se" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "chromadb>=1.5.9",
+    "mcp>=2.3.0",
+    "ollama>=0.6.3",
+    "pypdf>=7.2.0",
+    "python-docx>=1.2.0",
+    "python-pptx>=1.0.2",
+]
 
 [project.scripts]
 course-rag = "course_rag:main"
@@ -15,3 +22,8 @@ course-rag = "course_rag:main"
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
