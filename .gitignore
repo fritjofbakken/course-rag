@@ -1,0 +1,22 @@
+# Course material
+*.zip
+*.pdf
+*.pptx
+*.docx
+
+# Data
+.course-rag/
+.chroma/
+.data/
+
+# Other
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+dist/ 
+.env/
+.DS_Store
+.claude/settings.local.json
+
+
