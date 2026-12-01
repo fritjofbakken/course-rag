@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from course-rag!")
+"""course-rag: local search over your own course material, exposed via MCP."""
