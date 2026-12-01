@@ -4,6 +4,13 @@
 *.pptx
 *.docx
 
+# Video, audio and VMs
+*.mp4
+*.mov
+*.mkv
+*.m4a
+*.ova
+
 # Data
 .course-rag/
 .chroma/
@@ -17,6 +24,9 @@ __pycache__/
 dist/ 
 .env/
 .DS_Store
+
+#Claude
 .claude/settings.local.json
+CLAUDE.md
 
 
