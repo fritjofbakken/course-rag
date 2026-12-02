@@ -15,6 +15,7 @@ from course_rag.chunk import MAX_CHARS, make_chunks
 from course_rag.config import courses_dir, index_path, results_path
 from course_rag.embed import OllamaEmbedder
 from course_rag.index import load_index, save_index
+from course_rag.report import ingest_table, load_runs, render
 from course_rag.runlog import append_record, make_record
 from course_rag.search import Hit, search
 from course_rag.extract import TextUnit, extract_course
@@ -50,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     find.add_argument("--course", help="Only search this course, e.g. DAT575")
     find.add_argument("-k", type=int, default=5, help="Number of hits (default 5)")
 
+    report_cmd = commands.add_parser("report", help="Show logged runs compared with the baseline.")
+    report_cmd.add_argument("--markdown", action="store_true", help="Print a Markdown table (for the README)")
+
     args = parser.parse_args(argv)
 
     # Dispatcher: main only picks the command; each command has its own handler (SRP).
@@ -57,7 +61,16 @@ def main(argv: list[str] | None = None) -> int:
         run_ingest(args)
     elif args.command == "search":
         run_search(args)
+    elif args.command == "report":
+        run_report(args)
     return 0
+
+
+def run_report(args: argparse.Namespace) -> None:
+    runs = load_runs(results_path())
+    if not runs:
+        sys.exit(f"error: no runs logged yet in {results_path()}: run `course-rag ingest` first.")
+    print(render(*ingest_table(runs), markdown=args.markdown))
 
 
 def run_ingest(args: argparse.Namespace) -> None:

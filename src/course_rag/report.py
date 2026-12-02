@@ -1,0 +1,63 @@
+"""`course-rag report`: the run log (results.jsonl) as a table, each run compared with the baseline.
+
+Baseline = the first clean run tagged `--iteration 0` for the same course (else its first run).
+Speedup = old / new (2.0× = twice as fast). Eval runs (recall, MRR) are added in 0.8.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+# (metric key, column title): what is shown for ingest runs.
+INGEST_COLUMNS = [("embed_s", "embed s"), ("total_s", "total s"), ("chunks", "chunks"),
+                  ("index_mb", "index MB"), ("peak_mem_mb", "mem MB")]
+
+
+def load_runs(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def pick_baseline(runs: list[dict]) -> dict | None:
+    """First clean run tagged iteration "0", else the first run."""
+    for run in runs:
+        if run.get("iteration") == "0" and not run.get("git_dirty"):
+            return run
+    return runs[0] if runs else None
+
+
+def speedup(old: float | None, new: float | None) -> str:
+    return f"{old / new:.2f}×" if old and new else "-"
+
+
+def ingest_table(runs: list[dict]) -> tuple[list[str], list[list[str]]]:
+    runs = [r for r in runs if r["kind"] == "ingest"]
+    header = ["#", "date", "commit", "iter", "label", "course",
+              *[title for _, title in INGEST_COLUMNS], "embed vs base", "embed vs prev"]
+    rows, previous = [], {}
+    for number, run in enumerate(runs, start=1):
+        course, m = run["course"], run["metrics"]
+        base = pick_baseline([r for r in runs if r["course"] == course])
+        prev = previous.get(course)
+        rows.append([
+            str(number), run["run_id"][:10],
+            (run["git_commit"] or "-") + ("*" if run["git_dirty"] else ""),
+            run["iteration"] or "", run["label"] or "", course,
+            *["-" if m.get(key) is None else f"{m[key]:g}" for key, _ in INGEST_COLUMNS],
+            speedup(base["metrics"]["embed_s"], m["embed_s"]),
+            speedup(prev["metrics"]["embed_s"], m["embed_s"]) if prev else "-",
+        ])
+        previous[course] = run
+    return header, rows
+
+
+def render(header: list[str], rows: list[list[str]], markdown: bool = False) -> str:
+    if markdown:
+        lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+        lines += ["| " + " | ".join(row) + " |" for row in rows]
+    else:
+        widths = [max(len(cell) for cell in column) for column in zip(header, *rows)]
+        lines = ["  ".join(cell.ljust(w) for cell, w in zip(line, widths)) for line in [header, *rows]]
+    return "\n".join(lines + ["", "* = uncommitted code (git_dirty): cannot be reproduced"])
