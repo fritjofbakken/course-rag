@@ -327,6 +327,56 @@ Template:
 **Effect:** –
 **Related:** SRP, entry point, orchestration
 
+## Step 0.6 — run log
+
+### Experiment tracking
+**Definition (my words):**
+**Used in:** 0.6 — every `course-rag ingest` appends one record to `docs/results.jsonl` (`runlog.py`).
+**Effect:** first real runs: dev-1 / dev-2, embed 35.2 s / 33.9 s.
+**Related:** reproducibility, MLflow (later option)
+
+### Reproducibility
+**Definition (my words):**
+**Used in:** 0.6 — each record holds the git commit and the config, so the run can be repeated.
+**Effect:** –
+**Related:** git commit hash, dirty working tree
+
+### Git commit hash
+**Definition (my words):**
+**Used in:** 0.6 — `git rev-parse --short HEAD` → e.g. `1e33d07` in every record.
+**Effect:** –
+**Related:** reproducibility
+
+### Dirty working tree
+**Definition (my words):**
+**Used in:** 0.6 — `git_dirty: true` (and `*` in the report) when `src/`, `pyproject.toml` or `uv.lock` has uncommitted changes.
+**Effect:** –
+**Related:** reproducibility, git commit hash
+
+### JSON Lines (append-only log)
+**Definition (my words):**
+**Used in:** 0.6 — `docs/results.jsonl`, one JSON record per line, old lines never rewritten.
+**Effect:** –
+**Related:** serialization, experiment tracking
+
+### Fixture (pytest)
+**Definition (my words):**
+**Used in:** 0.6 — `repo` in `tests/test_runlog.py` builds a fresh tiny git repo for every test.
+**Effect:** –
+**Related:** mocking, regression testing
+
+### Speedup
+**Definition (my words):**
+**Used in:** 0.6 — `course-rag report`: old / new, e.g. 34.26 s / 12.3 s = 2.79×.
+**Effect:** –
+**Related:** baseline, measurement noise
+
+### Measurement noise (run-to-run variance)
+**Definition (my words):**
+**Used in:** 0.6 — the same commit twice: embed 35.2 s vs 33.9 s, "1.04×" without any change.
+**Effect:** an improvement must be clearly larger than ~4 % to mean anything; use the median of ≥ 5 runs.
+**Related:** median, speedup
+
 ## Figures (found in 0.1f, planned in PLAN.md §9.2)
 
 ### Page rendering

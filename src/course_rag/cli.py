@@ -6,16 +6,19 @@ reports go to stderr so stdout stays clean (important later for the MCP server).
 """
 
 import argparse
+import hashlib
+import json
 import resource
 import sys
 import time
 from pathlib import Path
 
 from course_rag.chunk import MAX_CHARS, make_chunks
-from course_rag.config import courses_dir, index_path, results_path
+from course_rag.config import courses_dir, eval_set_path, index_path, results_path, runs_dir
+from course_rag.evals import evaluate, load_eval_set, summarize
 from course_rag.embed import OllamaEmbedder
 from course_rag.index import load_index, save_index
-from course_rag.report import ingest_table, load_runs, render
+from course_rag.report import eval_table, ingest_table, load_runs, render
 from course_rag.runlog import append_record, make_record
 from course_rag.search import Hit, search
 from course_rag.extract import TextUnit, extract_course
@@ -51,6 +54,11 @@ def main(argv: list[str] | None = None) -> int:
     find.add_argument("--course", help="Only search this course, e.g. DAT575")
     find.add_argument("-k", type=int, default=5, help="Number of hits (default 5)")
 
+    evaluate_cmd = commands.add_parser("eval", help="Measure retrieval quality on the eval set.")
+    evaluate_cmd.add_argument("course", help="Course code, e.g. DAT575 (uses ~/.course-rag/evals/<COURSE>.jsonl)")
+    evaluate_cmd.add_argument("--iteration", help='Experiment this run belongs to, e.g. "0" (a tag only)')
+    evaluate_cmd.add_argument("--label", help='Variant within the experiment (a tag only)')
+
     report_cmd = commands.add_parser("report", help="Show logged runs compared with the baseline.")
     report_cmd.add_argument("--markdown", action="store_true", help="Print a Markdown table (for the README)")
 
@@ -61,16 +69,62 @@ def main(argv: list[str] | None = None) -> int:
         run_ingest(args)
     elif args.command == "search":
         run_search(args)
+    elif args.command == "eval":
+        run_eval(args)
     elif args.command == "report":
         run_report(args)
     return 0
+
+
+def run_eval(args: argparse.Namespace) -> None:
+    path = eval_set_path(args.course)
+    if not path.exists():
+        sys.exit(f"error: no eval set at {path}: write the questions first (step 0.7).")
+    questions = load_eval_set(path)
+    index = load_index(index_path())
+    try:
+        embedder = OllamaEmbedder(index["model"])  # same model as the index
+    except RuntimeError as e:
+        sys.exit(f"error: {e}")
+
+    results = evaluate(index, embedder, questions)
+    summary = summarize(results)
+
+    print(f"{args.course}: {summary['n']} questions   " + "   ".join(
+        f"{key} {summary[key]:.2f}" for key in ("recall@1", "recall@3", "recall@5", "recall@10", "mrr")))
+    print(f"query latency median {summary['query_ms_median']} ms, p95 {summary['query_ms_p95']} ms; "
+          f"context (top 5) median {summary['context_chars_median']:.0f} chars ≈ "
+          f"{summary['context_chars_median'] / 4:.0f} tokens\n")
+    for qtype, s in summary["by_type"].items():
+        print(f"  {qtype:<11} n={s['n']:<3} recall@5 {s['recall@5']:.2f}   mrr {s['mrr']:.2f}")
+    print("\nMisses at k=5 (for error analysis):")
+    by_id = {q["id"]: q for q in questions}
+    for r in results:
+        if r["rank"] is None or r["rank"] > 5:
+            q = by_id[r["id"]]
+            wanted = ", ".join(f"{e['file']}" + (f" p.{e['page']}" if "page" in e else "") for e in q["expected"])
+            print(f"  {r['id']} [{r['type']}] rank {r['rank'] or '-'}: {q['question']}\n"
+                  f"     expected {wanted}\n     got      {', '.join(r['top_hits'][:3])}")
+
+    # Public log: numbers only. Private details (question text, top hits) in ~/.course-rag/runs/.
+    config = {"model": index["model"], "chunking": "page", "max_chars": MAX_CHARS, "prefix_version": 0,
+              "store": "json", "search": "python-loop", "k_max": 10}
+    record = make_record("eval", args.course, config, summary, args.iteration, args.label)
+    record["eval_set"] = {"n": len(questions), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()[:12]}
+    append_record(results_path(), record)
+    runs_dir().mkdir(parents=True, exist_ok=True)
+    (runs_dir() / f"{record['run_id']}.json").write_text(json.dumps({"questions": questions, "results": results}, indent=1))
+    warning = "  WARNING: uncommitted code (git_dirty), this run cannot be reproduced" if record["git_dirty"] else ""
+    print(f"\nRun logged: {record['run_id']} -> {results_path()}{warning}", file=sys.stderr)
 
 
 def run_report(args: argparse.Namespace) -> None:
     runs = load_runs(results_path())
     if not runs:
         sys.exit(f"error: no runs logged yet in {results_path()}: run `course-rag ingest` first.")
-    print(render(*ingest_table(runs), markdown=args.markdown))
+    for title, table in (("Ingest runs", ingest_table(runs)), ("Eval runs", eval_table(runs))):
+        if table[1]:  # only show tables that have rows
+            print(f"{title}\n{render(*table, markdown=args.markdown)}\n")
 
 
 def run_ingest(args: argparse.Namespace) -> None:

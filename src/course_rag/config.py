@@ -28,6 +28,16 @@ def results_path() -> Path:
     return data_dir() / "results.jsonl"
 
 
+def eval_set_path(course: str) -> Path:
+    """The private golden set for a course (M15): questions + expected file/page."""
+    return data_dir() / "evals" / f"{course}.jsonl"
+
+
+def runs_dir() -> Path:
+    """Private per-question details of each eval run (question text, ranks, top hits)."""
+    return data_dir() / "runs"
+
+
 def index_path() -> Path:
     """The search index: chunks, metadata and vectors for all courses (M4)."""
     return data_dir() / "index" / "index.json"
