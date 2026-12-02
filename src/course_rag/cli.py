@@ -6,14 +6,16 @@ reports go to stderr so stdout stays clean (important later for the MCP server).
 """
 
 import argparse
+import resource
 import sys
 import time
 from pathlib import Path
 
 from course_rag.chunk import MAX_CHARS, make_chunks
-from course_rag.config import courses_dir, index_path
+from course_rag.config import courses_dir, index_path, results_path
 from course_rag.embed import OllamaEmbedder
 from course_rag.index import load_index, save_index
+from course_rag.runlog import append_record, make_record
 from course_rag.search import Hit, search
 from course_rag.extract import TextUnit, extract_course
 from course_rag.ingest import format_report, ingest_zip
@@ -40,6 +42,8 @@ def main(argv: list[str] | None = None) -> int:
     ingest = commands.add_parser("ingest", help="Extract a Canvas course zip.")
     ingest.add_argument("course", help="Course code, e.g. DAT575")
     ingest.add_argument("zip", type=Path, help="Path to the Canvas export .zip")
+    ingest.add_argument("--iteration", help='Experiment this run belongs to, e.g. "0" or "S1" (a tag only)')
+    ingest.add_argument("--label", help='Variant within the experiment, e.g. "batch=64" (a tag only)')
 
     find = commands.add_parser("search", help="Search the indexed course material.")
     find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
@@ -91,6 +95,28 @@ def run_ingest(args: argparse.Namespace) -> None:
           f"-> {index_path()}", file=sys.stderr)
     print(f"Time: unzip {t1 - t0:.2f} s, extract {t2 - t1:.2f} s, chunk {t3 - t2:.2f} s, "
           f"embed {t4 - t3:.2f} s, store {t5 - t4:.2f} s, total {t5 - t0:.2f} s", file=sys.stderr)
+
+    # Run log (§0.4): the settings the iterations will change, and what we measured. Numbers only.
+    pages = [u for u in units if u.page is not None]
+    config = {"model": embedder.name, "chunking": "page", "max_chars": MAX_CHARS,
+              "batch_size": 1, "store": "json"}
+    metrics = {
+        "files": len({u.file for u in units}), "pdf_pages": len(pages),
+        "empty_pages": sum(1 for u in pages if not u.text), "chunks": len(chunks), "chunks_cut": n_cut,
+        "unzip_s": round(t1 - t0, 3), "extract_s": round(t2 - t1, 3), "chunk_s": round(t3 - t2, 3),
+        "embed_s": round(t4 - t3, 3), "store_s": round(t5 - t4, 3), "total_s": round(t5 - t0, 3),
+        "index_mb": round(size / 1e6, 2), "peak_mem_mb": peak_memory_mb(),
+    }
+    record = make_record("ingest", args.course, config, metrics, args.iteration, args.label)
+    append_record(results_path(), record)
+    warning = "  WARNING: uncommitted code (git_dirty), this run cannot be reproduced" if record["git_dirty"] else ""
+    print(f"Run logged: {record['run_id']} -> {results_path()}{warning}", file=sys.stderr)
+
+
+def peak_memory_mb() -> float:
+    """Peak resident memory of this process. ru_maxrss is bytes on macOS but kilobytes on Linux."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(peak / 1e6 if sys.platform == "darwin" else peak / 1e3, 1)
 
 
 def format_hit(rank: int, hit: Hit) -> str:
