@@ -233,6 +233,100 @@ Template:
 **Effect:** –
 **Related:** context window, inference performance
 
+## Step 0.4 — store
+
+### Vector index
+**Definition (my words):**
+**Used in:** 0.4 — `~/.course-rag/index/index.json`: every chunk with its text, metadata and vector, plus the model name.
+**Effect:** 703 chunks, 10.1 MB.
+**Related:** vector database (S5), embedding
+
+### Serialization / deserialization
+**Definition (my words):**
+**Used in:** 0.4 — `save_index` writes JSON (`json.dumps`), `load_index` reads it back (`json.loads`).
+**Effect:** JSON ≈ 12 chars per float → 10.1 MB vs ~2.9 MB binary (S3); load 45 ms.
+**Related:** index size, round-trip test
+
+### Index size
+**Definition (my words):**
+**Used in:** 0.4 — printed by `course-rag ingest`.
+**Effect:** 10.1 MB (JSON) for 703 × 1 024 floats.
+**Related:** serialization
+
+### Round-trip test
+**Definition (my words):**
+**Used in:** 0.4 — `test_save_then_load_round_trip`: save, load, compare.
+**Effect:** –
+**Related:** serialization, regression testing
+
+## Step 0.5 — search
+
+### Top-k
+**Definition (my words):**
+**Used in:** 0.5 — `search(..., k=5)`, `course-rag search -k 5`.
+**Effect:** –
+**Related:** recall@k, token budget
+
+### Brute-force (exact) nearest-neighbour search
+**Definition (my words):**
+**Used in:** 0.5 — `search()` compares the query with all 703 vectors in a Python loop, then sorts all.
+**Effect:** search 41 ms (warm) for 703 chunks.
+**Related:** ANN, flat index, S2 (NumPy), Track C (C/OpenMP/NEON)
+
+### Approximate nearest neighbour (ANN, HNSW)
+**Definition (my words):**
+**Used in:** S5 (planned) — Chroma's HNSW index visits only part of the vectors.
+**Effect:** –
+**Related:** brute-force search, vector database
+
+### Latency
+**Definition (my words):**
+**Used in:** 0.5 — `course-rag search` prints load index / connect / embed query / search / total.
+**Effect:** warm query 129 ms (load 43 + embed 39 + search 41); cold first query ~1.85 s.
+**Related:** cold vs warm start, p95
+
+### Metadata filter
+**Definition (my words):**
+**Used in:** 0.5 — `--course DAT575` skips chunks from other courses before scoring.
+**Effect:** –
+**Related:** metadata, Q6 (doc_type filter)
+
+### Anisotropy
+**Definition (my words):**
+**Used in:** 0.5 discussion — cosine is in [-1, 1], but text embeddings mostly give ~0.2–0.8.
+**Effect:** only the ranking matters, not the absolute score.
+**Related:** cosine similarity
+
+### Semantic dilution
+**Definition (my words):**
+**Used in:** 0.5 demo — one answering sentence: 0.896 alone → 0.660 in 652 chars → 0.565 in 8 872 chars.
+**Effect:** prediction for Q2 (smaller chunks).
+**Related:** chunking, Q2
+
+### Vocabulary mismatch
+**Definition (my words):**
+**Used in:** 0.5 — "which config file sets the injection rate?" finds the BookSim manual, not the `.cfg` with `injection_rate = 0.1;`.
+**Effect:** –
+**Related:** Q1 (query prefix), Q9 (BM25 / hybrid search)
+
+### Single Responsibility Principle (SRP / SOLID)
+**Definition (my words):**
+**Used in:** 0.5 refactoring — `main` only dispatches; `run_ingest` and `run_search` each do one command.
+**Effect:** –
+**Related:** refactoring, separation of concerns
+
+### Refactoring
+**Definition (my words):**
+**Used in:** 0.5 — ingest moved out of `main` into `run_ingest`; tests and output unchanged.
+**Effect:** –
+**Related:** SRP, regression testing
+
+### Dispatcher / command handler
+**Definition (my words):**
+**Used in:** 0.5 — `main` (dispatcher) → `run_ingest` / `run_search` (handlers).
+**Effect:** –
+**Related:** SRP, entry point, orchestration
+
 ## Figures (found in 0.1f, planned in PLAN.md §9.2)
 
 ### Page rendering

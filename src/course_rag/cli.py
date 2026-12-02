@@ -13,7 +13,8 @@ from pathlib import Path
 from course_rag.chunk import MAX_CHARS, make_chunks
 from course_rag.config import courses_dir, index_path
 from course_rag.embed import OllamaEmbedder
-from course_rag.index import save_index
+from course_rag.index import load_index, save_index
+from course_rag.search import Hit, search
 from course_rag.extract import TextUnit, extract_course
 from course_rag.ingest import format_report, ingest_zip
 
@@ -40,41 +41,86 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("course", help="Course code, e.g. DAT575")
     ingest.add_argument("zip", type=Path, help="Path to the Canvas export .zip")
 
+    find = commands.add_parser("search", help="Search the indexed course material.")
+    find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
+    find.add_argument("--course", help="Only search this course, e.g. DAT575")
+    find.add_argument("-k", type=int, default=5, help="Number of hits (default 5)")
+
     args = parser.parse_args(argv)
 
+    # Dispatcher: main only picks the command; each command has its own handler (SRP).
     if args.command == "ingest":
-        if not args.zip.is_file():
-            parser.error(f"zip not found: {args.zip}")
-        try:
-            # Chosen here and passed on (dependency injection). Checked first: fail fast.
-            embedder = OllamaEmbedder()
-        except RuntimeError as e:
-            sys.exit(f"error: {e}")
-        t0 = time.perf_counter()
-        try:
-            report = ingest_zip(args.zip, args.course, courses_dir())
-        except ValueError as e:
-            parser.error(str(e))
-        t1 = time.perf_counter()
-        units = extract_course(report.dest, args.course)
-        t2 = time.perf_counter()
-        chunks = make_chunks(units)
-        t3 = time.perf_counter()
-        vectors = embedder.embed_documents([c.text for c in chunks])
-        t4 = time.perf_counter()
-        size = save_index(index_path(), args.course, chunks, vectors, embedder.name)
-        t5 = time.perf_counter()
-        n_cut = sum(1 for u in units if len(u.text) > MAX_CHARS)
-
-        print(format_report(report), file=sys.stderr)
-        print(format_extract_report(units), file=sys.stderr)
-        print(f"Chunks: {len(chunks)} ({n_cut} cut at {MAX_CHARS} chars)", file=sys.stderr)
-        if vectors:
-            print(f"Embedded {len(vectors)} chunks with {embedder.name}: {len(vectors[0])} dims, "
-                  f"{(t4 - t3) / len(vectors) * 1000:.0f} ms/chunk", file=sys.stderr)
-        print(f"Index: {size / 1e6:.1f} MB on disk ({len(chunks)} chunks for {args.course}) "
-              f"-> {index_path()}", file=sys.stderr)
-        print(f"Time: unzip {t1 - t0:.2f} s, extract {t2 - t1:.2f} s, chunk {t3 - t2:.2f} s, "
-              f"embed {t4 - t3:.2f} s, store {t5 - t4:.2f} s, total {t5 - t0:.2f} s", file=sys.stderr)
-
+        run_ingest(args)
+    elif args.command == "search":
+        run_search(args)
     return 0
+
+
+def run_ingest(args: argparse.Namespace) -> None:
+    """zip -> extract -> chunk -> embed -> index.json, with a report and timings on stderr."""
+    if not args.zip.is_file():
+        sys.exit(f"error: zip not found: {args.zip}")
+    try:
+        # Chosen here and passed on (dependency injection). Checked first: fail fast.
+        embedder = OllamaEmbedder()
+    except RuntimeError as e:
+        sys.exit(f"error: {e}")
+    t0 = time.perf_counter()
+    try:
+        report = ingest_zip(args.zip, args.course, courses_dir())
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+    t1 = time.perf_counter()
+    units = extract_course(report.dest, args.course)
+    t2 = time.perf_counter()
+    chunks = make_chunks(units)
+    t3 = time.perf_counter()
+    vectors = embedder.embed_documents([c.text for c in chunks])
+    t4 = time.perf_counter()
+    size = save_index(index_path(), args.course, chunks, vectors, embedder.name)
+    t5 = time.perf_counter()
+    n_cut = sum(1 for u in units if len(u.text) > MAX_CHARS)
+
+    print(format_report(report), file=sys.stderr)
+    print(format_extract_report(units), file=sys.stderr)
+    print(f"Chunks: {len(chunks)} ({n_cut} cut at {MAX_CHARS} chars)", file=sys.stderr)
+    if vectors:
+        print(f"Embedded {len(vectors)} chunks with {embedder.name}: {len(vectors[0])} dims, "
+              f"{(t4 - t3) / len(vectors) * 1000:.0f} ms/chunk", file=sys.stderr)
+    print(f"Index: {size / 1e6:.1f} MB on disk ({len(chunks)} chunks for {args.course}) "
+          f"-> {index_path()}", file=sys.stderr)
+    print(f"Time: unzip {t1 - t0:.2f} s, extract {t2 - t1:.2f} s, chunk {t3 - t2:.2f} s, "
+          f"embed {t4 - t3:.2f} s, store {t5 - t4:.2f} s, total {t5 - t0:.2f} s", file=sys.stderr)
+
+
+def format_hit(rank: int, hit: Hit) -> str:
+    where = f"p.{hit.page}" if hit.page is not None else f"lines {hit.line_start}-{hit.line_end}"
+    snippet = " ".join(hit.text.split())[:120]  # one line, whitespace collapsed
+    return f"{rank}. [{hit.score:.3f}] {hit.course} · {hit.file} · {where}\n   {snippet}"
+
+
+def run_search(args: argparse.Namespace) -> None:
+    t0 = time.perf_counter()
+    # ITER-0: the whole index is loaded for every search. Loaded once in the server in S6.
+    index = load_index(index_path())
+    if not index["chunks"]:
+        sys.exit("error: the index is empty: run `course-rag ingest <COURSE> <zip>` first.")
+    courses = sorted({c["course"] for c in index["chunks"]})
+    if args.course and args.course not in courses:
+        sys.exit(f"error: no course {args.course!r} in the index. Available: {', '.join(courses)}")
+    t1 = time.perf_counter()
+    try:
+        embedder = OllamaEmbedder(index["model"])  # the query must use the index's model
+    except RuntimeError as e:
+        sys.exit(f"error: {e}")
+    t2 = time.perf_counter()
+    query_vector = embedder.embed_query(args.query)
+    t3 = time.perf_counter()
+    hits = search(index, query_vector, k=args.k, course=args.course)
+    t4 = time.perf_counter()
+
+    for rank, hit in enumerate(hits, start=1):
+        print(format_hit(rank, hit))  # the result -> stdout
+    ms = lambda a, b: f"{(b - a) * 1000:.0f} ms"
+    print(f"Time: load index {ms(t0, t1)}, connect {ms(t1, t2)}, embed query {ms(t2, t3)}, "
+          f"search {ms(t3, t4)}, total {ms(t0, t4)}", file=sys.stderr)
