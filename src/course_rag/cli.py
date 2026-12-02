@@ -18,7 +18,7 @@ from course_rag.config import courses_dir, eval_set_path, index_path, results_pa
 from course_rag.evals import evaluate, load_eval_set, summarize
 from course_rag.embed import OllamaEmbedder
 from course_rag.index import load_index, save_index
-from course_rag.report import eval_table, ingest_table, load_runs, render
+from course_rag.report import eval_table, ingest_table, load_runs, render, times_table
 from course_rag.runlog import append_record, make_record
 from course_rag.search import Hit, search
 from course_rag.extract import TextUnit, extract_course
@@ -61,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
 
     report_cmd = commands.add_parser("report", help="Show logged runs compared with the baseline.")
     report_cmd.add_argument("--markdown", action="store_true", help="Print a Markdown table (for the README)")
+    report_cmd.add_argument("--times", action="store_true", help="Only ingest time per stage: where does the time go?")
 
     commands.add_parser("serve", help="Run the MCP server over stdio (started by Claude Code).")
 
@@ -127,7 +128,11 @@ def run_report(args: argparse.Namespace) -> None:
     runs = load_runs(results_path())
     if not runs:
         sys.exit(f"error: no runs logged yet in {results_path()}: run `course-rag ingest` first.")
-    for title, table in (("Ingest runs", ingest_table(runs)), ("Eval runs", eval_table(runs))):
+    if args.times:
+        views = (("Ingest time per stage", times_table(runs)),)
+    else:
+        views = (("Ingest runs", ingest_table(runs)), ("Eval runs", eval_table(runs)))
+    for title, table in views:
         if table[1]:  # only show tables that have rows
             print(f"{title}\n{render(*table, markdown=args.markdown)}\n")
 
