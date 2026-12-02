@@ -1,7 +1,7 @@
 # course-rag
 
 Local RAG over my course material (Canvas zips), with an MCP server that Claude Code calls.
-Stack: Python, uv, Ollama (qwen3-embedding:0.6b), ChromaDB, MCP Python SDK, pytest, GitHub Actions.
+Stack: Python, uv, Ollama (qwen3-embedding:0.6b), (later stage: ChromaDB), MCP Python SDK, pytest, GitHub Actions.
 
 
 ## Why this project exists (read this first)
@@ -17,12 +17,14 @@ well enough to explain them in a job interview, and to learn how to use AI tools
 - If anything is unclear, ask me. Don't assume.
 - Reply in Swedish, but keep important terms in English.
 
-## Working pace (important)
-- Work in ONE small step at a time: max one file or ~60 lines per turn.
-- Before writing code, say in 2-3 sentences what you will do and wait for my OK.
-- After each step: explain what it does and why, then STOP and wait.
-- Never create several files in one go. Never continue to the next step on your own.
-- If a task seems bigger than one step, propose a split into steps first.
+## Working pace and learning
+- Read PLAN.md before every task. Work in ONE small step: max one file or ~60 lines per turn.
+- Before writing code, say in 2-3 sentences what you will do and wait for my OK. After the step,
+  explain it and STOP. Never continue to the next step on your own.
+- Always name the canonical English term for what we do (see PLAN.md §9.1 and §14).
+- When a new term appears, add it to docs/glossary.md and ask me to write the definition in my own
+  words. Do not write it for me.
+- At the end of each iteration, ask me two term questions (term -> explanation, explanation -> term).
 
 ## Hard rules
 - Never add course material or the index to git (see .gitignore).
