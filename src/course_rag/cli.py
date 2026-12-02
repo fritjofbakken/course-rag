@@ -7,10 +7,24 @@ reports go to stderr so stdout stays clean (important later for the MCP server).
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 from course_rag.config import courses_dir
+from course_rag.extract import TextUnit, extract_course
 from course_rag.ingest import format_report, ingest_zip
+
+
+def format_extract_report(units: list[TextUnit]) -> str:
+    pages = [u for u in units if u.page is not None]  # PDF pages
+    empty = sum(1 for u in pages if not u.text)
+    chars_per_page = sum(len(u.text) for u in pages) / max(len(pages), 1)
+    n_files = len({u.file for u in units})
+    return "\n".join([
+        f"Extracted {len(units)} units from {n_files} files",
+        f"  PDF pages: {len(pages)}, empty: {empty}, chars/page: {chars_per_page:.0f}",
+        f"  text/code/docx units: {len(units) - len(pages)}",
+    ])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,10 +42,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "ingest":
         if not args.zip.is_file():
             parser.error(f"zip not found: {args.zip}")
+        t0 = time.perf_counter()
         try:
             report = ingest_zip(args.zip, args.course, courses_dir())
         except ValueError as e:
             parser.error(str(e))
+        t1 = time.perf_counter()
+        units = extract_course(report.dest, args.course)
+        t2 = time.perf_counter()
+
         print(format_report(report), file=sys.stderr)
+        print(format_extract_report(units), file=sys.stderr)
+        print(f"Time: unzip {t1 - t0:.1f} s, extract {t2 - t1:.1f} s, total {t2 - t0:.1f} s",
+              file=sys.stderr)
 
     return 0
