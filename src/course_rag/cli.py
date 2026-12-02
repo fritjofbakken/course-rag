@@ -10,6 +10,7 @@ import sys
 import time
 from pathlib import Path
 
+from course_rag.chunk import MAX_CHARS, make_chunks
 from course_rag.config import courses_dir
 from course_rag.extract import TextUnit, extract_course
 from course_rag.ingest import format_report, ingest_zip
@@ -50,10 +51,14 @@ def main(argv: list[str] | None = None) -> int:
         t1 = time.perf_counter()
         units = extract_course(report.dest, args.course)
         t2 = time.perf_counter()
+        chunks = make_chunks(units)
+        t3 = time.perf_counter()
+        n_cut = sum(1 for u in units if len(u.text) > MAX_CHARS)
 
         print(format_report(report), file=sys.stderr)
         print(format_extract_report(units), file=sys.stderr)
-        print(f"Time: unzip {t1 - t0:.1f} s, extract {t2 - t1:.1f} s, total {t2 - t0:.1f} s",
-              file=sys.stderr)
+        print(f"Chunks: {len(chunks)} ({n_cut} cut at {MAX_CHARS} chars)", file=sys.stderr)
+        print(f"Time: unzip {t1 - t0:.2f} s, extract {t2 - t1:.2f} s, chunk {t3 - t2:.2f} s, "
+              f"total {t3 - t0:.2f} s", file=sys.stderr)
 
     return 0

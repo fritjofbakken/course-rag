@@ -15,7 +15,7 @@ from pathlib import Path
 from docx import Document
 from pypdf import PdfReader
 
-from course_rag.ingest import TEXT_EXTENSIONS
+from course_rag.ingest import JUNK_FILES, TEXT_EXTENSIONS
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def extract_course(course_dir: Path, course: str) -> list[TextUnit]:
     """Extract every supported file under course_dir (as written by ingest)."""
     units: list[TextUnit] = []
     for path in sorted(course_dir.rglob("*")):  # sorted: same order on every run
-        if not path.is_file():
+        if not path.is_file() or path.name in JUNK_FILES:  # e.g. .DS_Store made by Finder
             continue
         extractor = EXTRACTORS.get(path.suffix.lower())
         if extractor is None:

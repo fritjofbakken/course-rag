@@ -103,6 +103,32 @@ Template:
 **Effect:** on thin slides more than half of the extracted text is footer.
 **Related:** text extraction, error analysis
 
+## Step 0.2 — chunk
+
+### Chunk
+**Definition (my words):**
+**Used in:** 0.2 — `Chunk` in `chunk.py`; in Iteration 0 one PDF page or one whole text file.
+**Effect:** DAT575: 703 chunks.
+**Related:** chunking, embedding
+
+### Chunking
+**Definition (my words):**
+**Used in:** 0.2 — `make_chunks`: drop empty pages, 1 unit = 1 chunk, cut at 6 000 chars (ITER-0). Improved in Q2, Q3, Q5.
+**Effect:** 2 files cut; `Labs/Lab3/read_stats.py` loses ~28 % of its text.
+**Related:** chunk, overlap, structure-aware chunking
+
+### Deterministic id
+**Definition (my words):**
+**Used in:** 0.2 — `chunk_id`: `DAT575:Lectures/myL5-deadlocks.pdf:p20`, built from course + file + location (not the text).
+**Effect:** 703 unique ids; the same page gets the same id on every run.
+**Related:** idempotent, content hash (S4)
+
+### Metadata
+**Definition (my words):**
+**Used in:** 0.2 — `course`, `file`, `page` / `line_start`, `line_end` stored with each chunk; later used for citations and filters (Q6).
+**Effect:** –
+**Related:** citation, metadata filter
+
 ## Figures (found in 0.1f, planned in PLAN.md §9.2)
 
 ### Page rendering
