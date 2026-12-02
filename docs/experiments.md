@@ -29,3 +29,29 @@ Noise: two earlier dev runs of the same code gave embed 35.2 s and 33.9 s, and q
 - Q12 gick bra av slump eftersom det endast stod begreppet jag letade efter, så det fanns inget den kunde "späda ut" vektorn med, alltså ingen mer text. Dock frågade jag denna frågan eftersom deenna sida består till 90% av en bildfigur, som Qwen inte kan läsa, och kan inte få den infon då, alltså vi måste hitta ett sätt att läsa bilder!
 **Next:** Nu när vi är klara med iteration 0 finns det oändligt med förbättringar man kan göra. Att ta bort boiler plate känns enkelt, men lär vara olika för alla kurser, så man får hitta ett bra sätt. att batcha embeddings skulle tydligen minska overhead som kan minska tiden drastiskt beroende på hur stor andel av tiden är overhead. Chroma är en vector database, ett annat sätt att lagra och söka vektorer: den påverkar hastighet och skala, inte kvalitet. Jag vill nog helt ärligt fokusera på kvalite nu i början, för det är mycket info som missas från slides pga att bilder inte kan läsas, samt att det är boiler platings som dilutar. Reranking VET jag kommer göra stor skillnad, och är en RAG strategi jag har läst om litegran, och är precis det vi kan behöve för att få upp MRR. också att chunks ska delas upp bättre, typ främst i labbarna där det är kod. att typ varje "metod" delas upp eller något. Kodmedveten chunking liksom. Men helt ärligt vet jag inte exakt vad som behövs mest ju nu, men det känns som bilder är en stor grej som vi behöver kunna läsa, det svåra med det är dock att ibland så vill man kolla på en bild och förstå innebörden, och vet inte hur bra det kommer överföras i "text" mellan MCP server till MCP client. Kanske om det fanns ett sätt för MCP server att även skicka vidare figuren till MCP clienten som sen kan skickas i claude code chatten, om man frågar om typ "kan du skicka bild på figuren om Deadlocks på slide 3" tex. Kanske är för svårt just nu, men något jag tycker hade gjort det trevligt att plugga till. Behöver också göra fler evals!
 Dessutom har jag ingen aning om alla html filer följer med i exporten, det borde dem! för jag vill att detta rag systemet ska kunna hämta övergripande info OM kursen. dessa finns oftas som html filer i zippen, och innehåller kurs information, kurs schema och deadlines osv! det är vädligt viktigt att få med det också, så man kan fråga typ "när är inlämning för lab 4" osv.
+
+## 0.13 — Inside the embeddings (`scripts/inspect_embeddings.py`, commit d71ba79)
+
+| What | My prediction | Measured |
+|---|---|---|
+| "deadlock" vs "dödläge" | 0.97 | 0.615 |
+| "deadlock" vs "livelock" | 0.6 | 0.790 |
+| "deadlock" vs "banana" | 0.1 | 0.591 |
+| "wormhole flow control" vs "chocolate cake recipe" | 0.0001 | 0.419 |
+| myL3 p.5 vs p.32 (q04's winner vs the expected page) | 0.4 | 0.827 |
+| farthest chunk from myL5 p.15 | 0.3 | 0.164 |
+| PCA: variance kept in 2D | 20 % | 18.7 % |
+| PCA: dims needed for 50 % | 64 ("avtagande, inte linjär") | 20 (90 %: 149) |
+
+**What I learned (my answers):**
+- Golvet för cosinus är inte 0 utan mycket högre, typ 0.4, så det är inte samma skala som 0–1 i princip (anisotropy).
+- "deadlock" vs "banana": de är orelaterade, men eftersom det bara är två ord så är det svårt att få ett bra svar.
+- PCA: nyttan av fler dimensioner är inte linjär utan avtagande.
+- q04: p.5 och p.32 är nästan dubbletter för modellen (0.827), så det var naturligt att p.5 vann.
+- In the plot, labs, code and the exam cluster together; lectures spread over the whole plot.
+
+## Predictions for v1 (Claude's estimate, 2026-12-02; check at release)
+- MRR 0.47 → ~0.70–0.80 (biggest single gain: Q10 reranking, +15–25 pp); recall@5 0.83 → ~0.90–0.95.
+- The baseline overstates quality: with 25–40 eval questions (figures, Canvas pages, code) the baseline numbers will drop.
+- Ingest 36 s → ~10–20 s (S1 batching), partly offset by more chunks from Q2.
+- Query ~78 ms → ~40 ms without a reranker, but ~200–500 ms with one: v1 will likely be *slower* per query.
