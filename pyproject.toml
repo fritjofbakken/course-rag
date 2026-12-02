@@ -26,3 +26,7 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+inspect = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+]

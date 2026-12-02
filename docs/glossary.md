@@ -501,6 +501,9 @@ Template:
 **Effect:** 0.10: uncited true claims; absence claimed without a search.
 **Related:** citation, hallucination
 
+### RAG
+**Definition (my words):** Retriaval Augmented Generation. A program retrieves a lot of data, and picks out the most relevant ones, and gives to a model who then generates based on the given data (as context)
+
 ### Hallucination
 **Definition (my words):**
 **Used in:** 0.10 — checked by opening every cited page; none found, but citation errors were.
@@ -512,6 +515,62 @@ Template:
 **Used in:** 0.10 — the session log showed Claude Code loads the tool description (ToolSearch) only when it decides to use the tool; until then it sees the name.
 **Effect:** –
 **Related:** tool design, token budget
+
+## Step 0.13 — look inside the embeddings
+
+### Vector space / embedding space
+**Definition (my words):**
+**Used in:** 0.13 — every chunk is a point in a 1024-dimensional space; `scripts/inspect_embeddings.py` looks at it directly.
+**Effect:** –
+**Related:** embedding, cosine similarity
+
+### Nearest neighbours
+**Definition (my words):**
+**Used in:** 0.13a — neighbours of myL5 p.15 are all from the same lecture (0.693 … 0.675); the farthest chunk is 0.164.
+**Effect:** –
+**Related:** search, brute-force
+
+### Anisotropy
+**Definition (my words):**
+**Used in:** 0.13a — "wormhole flow control" vs "chocolate cake recipe" = 0.419, not 0: unrelated texts still score ~0.4.
+**Effect:** scores are only meaningful relative to each other within one search.
+**Related:** cosine similarity, PCA (centring)
+
+### Subword tokens
+**Definition (my words):**
+**Used in:** 0.13a — "deadlock" vs "livelock" = 0.790, higher than "deadlock" vs "dödläge" (0.615): shared "-lock".
+**Effect:** –
+**Related:** vocabulary mismatch
+
+### Near-duplicate / deduplication
+**Definition (my words):**
+**Used in:** 0.13a — myL3 p.5 vs p.32 = 0.827 (q04's winner vs the expected page); myL5 p.26–28 score identically.
+**Effect:** –
+**Related:** error analysis, boilerplate (Q12)
+
+### PCA (principal component analysis) / dimensionality reduction
+**Definition (my words):**
+**Used in:** 0.13b — 1024 dims → 2 for a plot; labs, code and the exam cluster together, lectures spread out.
+**Effect:** –
+**Related:** SVD, explained variance
+
+### SVD (singular value decomposition)
+**Definition (my words):**
+**Used in:** 0.13b — `np.linalg.svd` on the centred 703 × 1024 matrix gives the directions of most variation.
+**Effect:** –
+**Related:** PCA
+
+### Explained variance
+**Definition (my words):**
+**Used in:** 0.13b — 2 dims keep 18.7 % (predicted 20 %); 50 % needs 20 dims, 90 % needs 149.
+**Effect:** –
+**Related:** PCA
+
+### Dependency group
+**Definition (my words):**
+**Used in:** 0.13b — numpy + matplotlib in the `inspect` group, so the product and MCP server don't install them.
+**Effect:** –
+**Related:** uv, pyproject.toml
 
 ## Figures (found in 0.1f, planned in PLAN.md §9.2)
 
