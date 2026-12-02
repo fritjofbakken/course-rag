@@ -129,6 +129,110 @@ Template:
 **Effect:** –
 **Related:** citation, metadata filter
 
+## Step 0.3 — embed
+
+### Embedding
+**Definition (my words):**
+**Used in:** 0.3 — every chunk becomes a list of 1 024 numbers (`embed.py`).
+**Effect:** demo: "deadlock … cycle" vs a paraphrase 0.66, vs Swedish 0.60, vs torus 0.37.
+**Related:** embedding model, vector dimension, cosine similarity
+
+### Embedding model
+**Definition (my words):**
+**Used in:** 0.3 — `qwen3-embedding:0.6b` in Ollama (M2); others compared in Q7.
+**Effect:** –
+**Related:** embedding, bi-encoder
+
+### Vector dimension
+**Definition (my words):**
+**Used in:** 0.3 — 1 024 numbers per vector (≈ 4 KB as float32; 703 vectors ≈ 3 MB).
+**Effect:** –
+**Related:** embedding
+
+### Cosine similarity
+**Definition (my words):**
+**Used in:** 0.3 demo; search in 0.5.
+**Effect:** –
+**Related:** embedding, semantic search
+
+### Semantic search
+**Definition (my words):**
+**Used in:** 0.3 demo (finds a paraphrase and Swedish text without the word "deadlock"); 0.5.
+**Effect:** –
+**Related:** embedding, keyword search (BM25, Q9)
+
+### Bi-encoder
+**Definition (my words):**
+**Used in:** 0.3 — question and chunks are embedded separately by the same model, then compared.
+**Effect:** –
+**Related:** cross-encoder (Q10)
+
+### Cold vs warm start
+**Definition (my words):**
+**Used in:** 0.3 — first run 36.4 s (model loaded), warm runs 34.3 s; Ollama keeps the model loaded a few minutes (keep-alive).
+**Effect:** ≈ 2.2 s model load.
+**Related:** median, benchmarking
+
+### Median (robust to outliers)
+**Definition (my words):**
+**Used in:** 0.3 — 5 warm runs, embed median 34.26 s (34.19–34.76).
+**Effect:** –
+**Related:** p95, benchmarking
+
+### Fail fast
+**Definition (my words):**
+**Used in:** 0.3 — `OllamaEmbedder._check_ready` runs before anything else in `ingest`.
+**Effect:** –
+**Related:** error handling
+
+### Dependency injection
+**Definition (my words):**
+**Used in:** 0.3 — `cli.py` chooses `OllamaEmbedder` and passes it on; tests can pass a `FakeEmbedder`.
+**Effect:** –
+**Related:** protocol / interface, mocking
+
+### Protocol (Python)
+**Definition (my words):**
+**Used in:** 0.3 — `Embedder` in `embed.py`: `name`, `embed_documents`, `embed_query`.
+**Effect:** –
+**Related:** interface / data contract
+
+### Mocking
+**Definition (my words):**
+**Used in:** 0.3 — `monkeypatch` replaces `ollama.show` / `ollama.embed` in `tests/test_embed.py`.
+**Effect:** tests run without Ollama (also in CI).
+**Related:** dependency injection, regression testing
+
+### Floating-point non-determinism
+**Definition (my words):**
+**Used in:** 0.3 — the same text embedded twice differs by up to ~1e-4 per number (GPU sums in varying order).
+**Effect:** no effect on search in practice; vectors cannot be compared with `==`.
+**Related:** non-associativity of floating-point addition
+
+### Batching
+**Definition (my words):**
+**Used in:** S1 (planned) — several chunks per Ollama call instead of one.
+**Effect:** prediction: 34 s → ~20 s.
+**Related:** per-call overhead, throughput, padding
+
+### Padding
+**Definition (my words):**
+**Used in:** S1 discussion — short texts filled up to the longest text in a batch; wasted compute.
+**Effect:** –
+**Related:** batching, length bucketing, load balance
+
+### Length bucketing
+**Definition (my words):**
+**Used in:** possible iteration after S1 — sort chunks by length before batching.
+**Effect:** –
+**Related:** padding, batching
+
+### KV cache
+**Definition (my words):**
+**Used in:** 0.3 observation — Ollama holds the 639 MB model at 5.8 GB because it reserves a 32 768-token context; Track C.
+**Effect:** –
+**Related:** context window, inference performance
+
 ## Figures (found in 0.1f, planned in PLAN.md §9.2)
 
 ### Page rendering

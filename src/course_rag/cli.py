@@ -11,8 +11,9 @@ import time
 from pathlib import Path
 
 from course_rag.chunk import MAX_CHARS, make_chunks
-from course_rag.config import courses_dir
+from course_rag.config import courses_dir, index_path
 from course_rag.embed import OllamaEmbedder
+from course_rag.index import save_index
 from course_rag.extract import TextUnit, extract_course
 from course_rag.ingest import format_report, ingest_zip
 
@@ -61,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         t3 = time.perf_counter()
         vectors = embedder.embed_documents([c.text for c in chunks])
         t4 = time.perf_counter()
+        size = save_index(index_path(), args.course, chunks, vectors, embedder.name)
+        t5 = time.perf_counter()
         n_cut = sum(1 for u in units if len(u.text) > MAX_CHARS)
 
         print(format_report(report), file=sys.stderr)
@@ -69,7 +72,9 @@ def main(argv: list[str] | None = None) -> int:
         if vectors:
             print(f"Embedded {len(vectors)} chunks with {embedder.name}: {len(vectors[0])} dims, "
                   f"{(t4 - t3) / len(vectors) * 1000:.0f} ms/chunk", file=sys.stderr)
+        print(f"Index: {size / 1e6:.1f} MB on disk ({len(chunks)} chunks for {args.course}) "
+              f"-> {index_path()}", file=sys.stderr)
         print(f"Time: unzip {t1 - t0:.2f} s, extract {t2 - t1:.2f} s, chunk {t3 - t2:.2f} s, "
-              f"embed {t4 - t3:.2f} s, total {t4 - t0:.2f} s", file=sys.stderr)
+              f"embed {t4 - t3:.2f} s, store {t5 - t4:.2f} s, total {t5 - t0:.2f} s", file=sys.stderr)
 
     return 0

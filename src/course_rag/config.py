@@ -15,3 +15,8 @@ def data_dir() -> Path:
 def courses_dir() -> Path:
     """Extracted course files, one subfolder per course code."""
     return data_dir() / "courses"
+
+
+def index_path() -> Path:
+    """The search index: chunks, metadata and vectors for all courses (M4)."""
+    return data_dir() / "index" / "index.json"
