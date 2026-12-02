@@ -62,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
     report_cmd = commands.add_parser("report", help="Show logged runs compared with the baseline.")
     report_cmd.add_argument("--markdown", action="store_true", help="Print a Markdown table (for the README)")
 
+    commands.add_parser("serve", help="Run the MCP server over stdio (started by Claude Code).")
+
     args = parser.parse_args(argv)
 
     # Dispatcher: main only picks the command; each command has its own handler (SRP).
@@ -73,6 +75,9 @@ def main(argv: list[str] | None = None) -> int:
         run_eval(args)
     elif args.command == "report":
         run_report(args)
+    elif args.command == "serve":
+        from course_rag.server import serve  # imported here: only `serve` needs the MCP SDK
+        serve()
     return 0
 
 
