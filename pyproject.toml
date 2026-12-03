@@ -30,3 +30,8 @@ inspect = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
 ]
+ocr = [
+    "ocrmac>=1.0.1 ; sys_platform == 'darwin'",
+    "pypdfium2>=5.15.2",
+    "rapidocr-onnxruntime>=1.4.4",
+]
