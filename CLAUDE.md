@@ -21,7 +21,10 @@ well enough to explain them in a job interview, and to learn how to use AI tools
 - Read PLAN.md before every task. Work in ONE small step: max one file or ~60 lines per turn.
 - Before writing code, say in 2-3 sentences what you will do and wait for my OK. After the step,
   explain it and STOP. Never continue to the next step on your own.
-- Always name the canonical English term for what we do (see PLAN.md §9.1 and §14).
+- Always name the canonical English term for what we do (see `docs/plan/reference.md` §9.1 and §14).
+- Prefer the simplest solution; no new dependency or abstraction without a measured need.
+- New ideas go to docs/plan/backlog.md, never straight into Now/Next. Before starting or proposing
+  a task, check it against the North Star (top of PLAN.md); if it does not serve v1, say so.
 - When a new term appears, add it to docs/glossary.md and ask me to write the definition in my own
   words. Do not write it for me.
 - At the end of each iteration, ask me two term questions (term -> explanation, explanation -> term).
@@ -38,6 +41,16 @@ well enough to explain them in a job interview, and to learn how to use AI tools
 - MCP SDK: check the README of the installed version for imports; don't copy old FastMCP examples.
 - Never commit (or push). I always commit myself. When a step is done, tell me which files changed
   and suggest a commit message; I run `git add` / `git commit`.
+
+## Where things are
+- `PLAN.md`: goal, the task table (the only place for order and status), specs for Now/Next. Read first.
+- `docs/plan/progress.md`: what has been done, newest first. Read the top at session start.
+- `docs/plan/backlog.md`: specs for later tasks and tracks after v1. Open when a task moves to Next.
+- `docs/plan/reference.md`: method, measurement rules, architecture, decisions (M/D), pitfalls,
+  research. Open when you need a rule, a decision or a reference.
+- `docs/plan/private.md`: personal notes (git-ignored). Open only when asked.
+- `docs/experiments.md` (lab journal), `docs/glossary.md`, `docs/results.jsonl` (run log).
+- `/iteration`: the lab template. `/handoff`: end of a task.
 
 ## Commands (planned, not all exist yet)
 - `uv run pytest`

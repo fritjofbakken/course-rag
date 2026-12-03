@@ -28,8 +28,8 @@ dist/
 .env
 .DS_Store
 
-# Local-only notes (M17, M16)
-PLAN.md
+# Local-only notes (M42 replaces M17: PLAN.md is committed; personal notes stay local)
+docs/plan/private.md
 CLAUDE.local.md
 
 # Claude

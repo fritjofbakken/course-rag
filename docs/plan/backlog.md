@@ -1,0 +1,242 @@
+# Backlog: specs for later tasks and the tracks after v1
+
+Moved verbatim from PLAN.md §9 and §12 (2026-12-03). Status lives only in PLAN.md §2.
+
+### Eval track (E)
+
+- **E1 eval set v2 (M33):** ~30 questions; several correct pages allowed per question. Judge with
+  *pooling*: the top-10 hits of all runs so far, judged without knowing which run produced which hit.
+  Freeze and version the set (its sha256 is already in every eval record); a dev/test split once ≥ 30.
+  New baseline row on v2 (`--iteration 0 --label baseline-v2`).
+  *Terms:* pooling, relevance judgement, dev/test split, test-set contamination.
+- **E2 eval set v3 (M41, together with F0+):** all pending additions in ONE new version: ≥ 5 figure
+  questions (dev figure n ≥ 10) and anything else pending. New questions are split dev/test with the
+  M36 rule (stratified by source, seed 575); existing test questions never move. One new baseline
+  (`--iteration 0 --label baseline-v3`). With ~10 figure questions one question = 10 pp: write the
+  prediction first and read small changes carefully.
+
+### Speed track (S)
+
+| # | Change | Metric | Must? | Concept / interview question |
+|---|---|---|---|---|
+| S1 | Batch embeddings: `ollama.embed(input=[...])` with 32–64 chunks per call; try 2–3 batch sizes | ingest embed time | must | batching · *Why is one call with 64 inputs faster than 64 calls?* |
+| S2 | Vectorized search with NumPy (normalize once, one matrix–vector product, `argpartition` for top-k) | query latency | must | vectorization, brute-force kNN · *What does `argpartition` save over a full sort?* |
+| S3 | Vectors in a binary `.npy` file, metadata in JSON/JSONL | index load time, size | nice | serialization · *Why is binary faster to load than JSON?* |
+| S4 | Incremental re-ingest: `manifest.json` with SHA-256 per file (read in 1 MiB blocks); skip unchanged, rebuild changed, drop removed | second-run time | must | content hashing, idempotency · *How do you avoid re-embedding unchanged files?* |
+| S5 | Chroma `PersistentClient` (cosine set explicitly, metadata without `None`, deterministic ids + `upsert`) vs our NumPy search | query latency, code size, features | **(user decides)** | ANN / HNSW, vector databases · *When is approximate search worth it?* (at ~1 000 chunks brute force may win; a valid result) |
+| S6 | Server loads the index once at startup; reloads when index.json changes (mtime) and sends `notifications/tools/list_changed` so the course enum updates without a restart | tool-call latency | must | server lifecycle · *What should a server do once vs per request?* · list_changed notification |
+
+### Quality track (Q)
+
+| # | Change | Metric | Must? | Concept / interview question |
+|---|---|---|---|---|
+| Q1 | qwen3 query prefix `Instruct: {task}\nQuery:{query}` (documents stay raw) | recall@k | must | asymmetric embeddings · *Why do queries and documents get different prefixes?* |
+| Q2 | Split long pages and files into windows (start ~400 words; code ~60–100 lines) | recall@k | must | chunking · *What goes wrong with chunks that are too big or too small?* |
+| Q3 | Overlap between windows (~10–15 %) | recall@k | nice | overlap · *Why overlap chunks, and what does it cost?* |
+| Q4 | Header in the embedded text: `[DAT575 · Lectures/myL3-routing.pdf · p.12]` | recall@k | nice | contextual chunk headers · *How can metadata help retrieval?* |
+| Q5 | Code-aware chunks (cut at blank lines / functions) + tool `get_page` / `get_lines` so Claude can read the whole page or file | recall on lab questions; answer quality by eye | must | structure-aware chunking, tool design · *How do you retrieve code differently from text?* |
+| Q6 | `doc_type` metadata (lecture / lab / exam) + optional filter in `search_notes` | recall on exam questions | nice | metadata filtering · *Pre-filter vs post-filter?* |
+| Q7 | Compare models: `embeddinggemma` (query `task: search result \| query: {q}`, document `title: {title or "none"} \| text: {text}`, 2048-token limit) and `bge-m3` (no prefix) | recall + ingest time | nice | model selection, embedding dimensions · *How do you choose an embedding model?* |
+| Q8 | `pypdfium2` vs `pypdf` | extraction quality, extract time, recall | nice | data quality · *Garbage in, garbage out: how do you check extraction?* |
+| Q9 | Hybrid search: BM25 keyword search (e.g. `rank-bm25` or own implementation) + vector search, merged with Reciprocal Rank Fusion (RRF) | recall@k, especially on exact terms (`MESI`, file and function names) | must; **BM25 must also index the OCR text (F3a, M41)**: exact labels in figures | sparse vs dense retrieval, rank fusion · *Why does pure vector search miss exact identifiers?* |
+| Q10 | Rerank the top 30–50 hits with a local cross-encoder (e.g. `BAAI/bge-reranker-v2-m3` via `sentence-transformers`) | recall@1/3, MRR, added latency; runtime decided at start (D20): sentence-transformers with MPS vs a lighter ONNX runtime, latency measured on the Mac | recommended | bi-encoder vs cross-encoder · *Why rerank a small candidate set instead of everything?* |
+| Q11 | *Multi-query retrieval*: `search_notes` accepts several phrasings (written by Claude), searches each, merges with RRF | recall@k on paraphrased questions | **proposed (user decides)** | query reformulation · *Why search with several phrasings?* |
+| Q12 | Remove boilerplate: lines repeated on most pages of a file (slide footers such as "DAT575 - Lecture 3 this lecture used slides from …", bare page numbers) are detected automatically per file and dropped before embedding (kept in the stored text) | recall@k, MRR (q04 is the motivating miss) | must | boilerplate removal, semantic dilution · *Why does repeated text hurt every chunk?* |
+| Q13 | Index Canvas pages from `viewer/course-data.js` (pages only: course schedule, contact hours, …; HTML → text). Stored under their own path `Canvas/pages/<title>` so Claude and the user can tell them from lecture files. Skip `discussion_topics` (other students' posts). The format is Canvas's internal viewer data: on any parse problem, warn and skip, never crash | answers to course-info questions ("when is the lab 4 deadline?" if the schedule says it) | must | semi-structured data, HTML to text · *How do you ingest data whose format you don't control?* |
+
+**User prediction for Q2 (2026-12-02, move to `docs/experiments.md` at 0.12):** a page that is
+about something else except for ONE sentence that answers the question exactly will get a low
+cosine, because the whole page becomes one vector. Demo (qwen3, query "What causes deadlock in
+wormhole routing?", one answering sentence inside unrelated filler): 104 chars 0.896 → 652 chars
+0.660 → 1 748 chars 0.628 → 4 488 chars 0.623 → 8 872 chars 0.565 (*semantic dilution*). Lecture
+pages are short (~359 chars), so expect the gain mostly on lab PDFs (~2 000 chars/page) and code
+files (up to 6 000). Exact wording is also what Q9 (BM25) catches.
+
+**User observation (0.5, 2026-12-02), the opposite case:** `search "What is a topology?"` ranks
+`myL1-intro-basicnetwork.pdf` p.30 first (0.597). The slide is a title ("Topology") + a map and a
+4×4 mesh as images; the extracted text is only footer + "Topology" + node numbers. A chunk that is
+almost only the keyword points straight at the query but explains nothing. Candidates: F2/F3
+(image visible / described), Q2 variant (merge very short slides with neighbours), Q10 (a
+cross-encoder judges whether the text actually answers). Eval (0.7) decides whether this counts
+as a miss.
+
+Quality order: see §3. The eval set grows first (E1, M33; E2, M41).
+
+Later, beyond v1: query rewriting, contextual retrieval, OCR — same method.
+
+### Track T — tool behaviour (how Claude uses `search_notes`; findings from 0.10)
+
+- **T1 output format:** each hit shows "PDF page N" explicitly plus a `cite as: <file> p.N` line;
+  keep the `<course_text>` boundary. (0.10: Claude cited printed slide numbers, D18.)
+- **T2 description rules:** always search before saying something is not in the material; cite every
+  claim taken from a hit; the graded-lab rule (M32). The user writes the wording.
+- **T3 tools `get_page(course, file, page)` and `list_files(course)`,** so Claude stays inside the tool
+  (0.10: it ran `find` over `~` after three missed searches). Built on `pages.py` from F1; `get_page_image` comes first (F2, M41).
+- **T4 tool-use scenario eval:** ~10 scripted prompts (in scope, out of scope, not in the material,
+  citation check, graded lab), scored by hand: called the tool? correct citation? correct refusal?
+  Logged in `docs/experiments.md`.
+- **T5 safe setup:** run study sessions from a dedicated folder, not `~` (optionally a
+  `.claude/settings.json` that allows only `search_notes`); document it in the README.
+- *Terms:* tool design, scope / least privilege, scenario eval, grounding, citation accuracy.
+
+### 9.2 Figures track (F): text that only exists as images
+
+Found in 0.1f: many slides are figures (diagrams, labelled networks, formulas as pixels). `pypdf`
+only sees the title, so these pages cannot be found by search and Claude cannot read them. The
+problem has two halves: **finding** the page (search) and **understanding** it (answering).
+
+| # | Change | Metric | Must? | Concept / interview question |
+|---|---|---|---|---|
+| F0 | ✅ done (2026-12-03): 239/687 near-empty pages (< 50 chars after footer removal); 3 of 7 dev misses are figure pages (q22, q46, q50) | share of near-empty pages; figure-caused misses | done | data quality audit · *How do you find out what your extractor misses?* |
+| F0+ | The user labels a **random sample of 30 near-empty pages** (fixed seed, sample list recorded so it can be repeated): valuable text yes/no. Replaces the "~40 %" guess. Done together with E2 (eval v3) | share with valuable text; figure n ≥ 10 in dev | must (cheap, ~20 min) | sampling · *How do you estimate a share without labelling everything?* |
+| F1 | Render pages with `pypdfium2` **on demand** (1024 px for display, 2× for OCR), cached in `~/.course-rag/pages/<course>/<file sha256>/p<N>.png`; shared `pages.py` (lookup + validation, also used by T3) | ms/page cold vs cached, MB on disk | must for F2/F3a/F4 | page rendering, caching · *Why keep the original page image next to the text?* |
+| F2 | **Option B (M28, M41):** `search_notes` marks thin pages `figure: likely` in the hit header, computed from the **original** extracted text (before OCR); new tool `get_page_image(course, file, page)` returns MCP image content (`mcp.server.mcpserver.Image`). **First check:** does Claude Code pass the image to the model? If not, fallback: return the cached PNG path and Claude reads it with its file tool. Scenario test: 4 figure + 2 text prompts. The user writes both descriptions | tool used on ≥ 4/4 figure prompts, ≤ 1 unneeded; ~1 000 image tokens per call; answers correct (by hand) | must (before the exam period) | agentic RAG, multimodal tool output, image tokens · *Why let the LLM decide when to fetch an image?* |
+| F2b | **Option C, as a measured iteration if Claude misses images too often:** `search_notes` attaches the image automatically, but only for near-empty pages (F0 threshold). Compare with F2 | same as F2 | nice | adaptive retrieval · *Automatic vs model-driven context: what does each cost?* |
+| F3a | OCR on thin pages (< 100 chars after boilerplate) behind `OcrEngine` (ocrmac default, rapidocr fallback, M39); OCR text added to the embedded text **and** shown, marked `[OCR text, may contain errors]`; `normalize()` must also ignore spaces/punctuation (rapidocr writes "DAT575-Lecture6"); OCR cached per page. Later also indexed by BM25 (Q9) | figure r@5/MRR (0.40; prediction first, ~10 questions so 1 question = 10 pp), total r@5 not below 0.76, ingest time | must *(cut if late)* | OCR · *How do you retrieve information that is only in images?* |
+| F3b | **VLM captions, search only** (measured experiment, after Q10 or after v1): a local VLM (`qwen2.5vl` via Ollama) writes a short description that is embedded but **never shown**. Spot-check 20 captions for hallucinations | figure r@5, total r@5 (false hits from invented words), s/page | nice (user learning goal) | VLM captioning, hallucination · *Why not show a generated caption as an answer?* |
+| F4 | Track A UI: show the slide image next to each hit and in exam mode (uses F1) | – (UX) | Track A | – |
+
+Order: see §3. F2b only if needed. F3b also feeds Track C (local VLM inference cost). Rationale for
+OCR before a VLM: it is fast and does not invent text, which fits accuracy as priority 1; the VLM must
+then prove what it adds, and its captions are never shown as answers (M41).
+
+**F3b, the VLM part, is a learning goal of its own (user, 2026-12-02).** Plan it lab-style:
+1. One page by hand: `ollama pull qwen2.5vl` (7B fits in 24 GB) and send p.20 of myL5 with a short
+   prompt ("Describe this lecture slide for search: title, what the figure shows, all labels and
+   formulas"). Read the output. Concepts: VLM, vision encoder, image tokens, prompt for captioning.
+2. Compare with the F3a OCR text on the same 5 figure pages: what does the VLM add, what does it
+   get wrong?
+3. Run on all near-empty pages only; measure seconds per page, memory, and recall on the figure
+   questions for OCR only vs OCR + VLM.
+4. Optional (Track C): a smaller or more quantized model; speed vs caption quality.
+Watch out: a VLM can invent labels that are not on the slide (hallucination). The caption is
+stored marked as generated (`source: "vlm"`), and answers still cite the page image.
+
+## 12. After v1: tracks and skill map
+
+Each track is built lab-style (§0.2): a naive baseline, then one measured change at a time. Do one
+track at a time. Accuracy stays priority 1 in every track.
+
+### Track A — study app (UI)
+- **Idea (2026-12-02): a study folder with its own CLAUDE.md** (e.g. `~/studier/CLAUDE.md`): study rules
+  instead of developer rules: answer in Swedish, cite file and page, hints before solutions for graded
+  labs, one check question at the end. The folder a session starts in decides which rules apply
+  (context engineering). Cheap: no code, can be done any time.
+Inspired by the earlier "Tentaplugg HT26" page: per course browse lectures, labs and exams; topics;
+exercises with hints and solutions; flashcards with spaced repetition; exam mode; progress.
+- **Who does what:** Claude Code builds the frontend (the user already knows UI work). The user owns
+  the API design and the data model, and checks accuracy.
+- **Architecture:** FastAPI backend that reuses `search.py` and the same index; a frontend on top.
+- **Content generation without an API:** Claude (Pro plan) generates exercises, flashcards and
+  summaries **through MCP tools** (`save_exercise`, `save_flashcards`) that write JSON to
+  `~/.course-rag/study/<course>/`. The app only reads and shows them. Every item stores its source
+  (file, page) so it can be checked. Option: generation by a local LLM inside the app, compared with
+  Claude on the same items. Option: MCP Apps (an MCP extension where a tool returns interactive UI
+  inside the conversation) as an experiment (D14).
+- **Figures:** every hit and every exam-mode page shows the rendered slide image from F1 (§9.2),
+  so figures are visible even where the text extraction missed them.
+- **Steps:** UI-0 read-only browse → UI-1 instant search (no LLM) → UI-2 exercises/flashcards
+  generated by Claude → UI-3 exam mode + progress → UI-4 a dashboard view of Track G
+  (today, this week, priorities).
+- **Measure:** response time, share of generated items with a valid source, share the user marks
+  correct.
+- **Learn:** REST API design, FastAPI, Pydantic models, Docker / docker compose.
+
+### Track B (v1.5) — answer evals, tracing, agent
+- **B0 baseline:** plain Python loop: retrieve → prompt a local LLM (Ollama) → answer with
+  citations. No framework.
+- **B1 answer evals:** ~20 questions with reference answers. Metrics: faithfulness (no claims
+  outside the sources), answer correctness, citation correctness. LLM-as-judge with a local model,
+  checked against the user's own labels (does the judge agree with you?). Implement the metrics
+  minimally first; then optionally compare with RAGAS or DeepEval concepts.
+- **B2 tracing:** instrument with OpenTelemetry GenAI conventions and view traces in a
+  self-hosted Langfuse (Docker) or Arize Phoenix: latency, tokens and inputs per step.
+- **B3 agent:** tool calling (search, get_page, list_courses), query rewriting, re-query when hits
+  are weak. Then rebuild in LangGraph (D16) and compare with B0 on B1 metrics: does the framework
+  improve answers, or only structure?
+- **B4 guardrails:** answer "I don't know" when retrieval scores are low; prompt-injection test cases.
+  Note (0.13): embedding scores are anisotropic (~0.42 for unrelated text), so no absolute "not found"
+  threshold without calibration; prefer reranker scores (Q10).
+- **Measure:** faithfulness, correctness, time to first token, tokens per answer.
+
+- **B5 long-context baseline (M34, after v1):** DAT575 as text is ~71k tokens and fits in one
+  context window. Run the eval questions with all text in context (e.g. `claude -p`) and compare answer
+  correctness, tokens per question (~71k vs ~3k) and time with our RAG. Expected: long context wins on
+  text questions for one course; RAG wins on cost, scale (several courses do not fit) and control.
+  Measure: correctness, citations, tokens per question.
+
+### Track C (v2) — inference and HPC
+- **C1 search kernel in C:** baseline = the NumPy search from S2 → scalar C (`ctypes`) → OpenMP over
+  chunks → **NEON** SIMD over dimensions (Apple Silicon is ARM, not AVX; `brew install libomp`,
+  compile with `-Xpreprocessor -fopenmp -lomp`) → float16/int8 quantization and its recall loss.
+  Roofline argument (bytes per query vs memory bandwidth), thread scaling, and a synthetic index of
+  ~1 M vectors to show effects the course index is too small for.
+- **C2 local LLM inference:** for one model, measure tokens/s, time to first token and memory at
+  different quantization levels (e.g. Q4 / Q8 / FP16) in Ollama or llama.cpp, and in MLX; relate
+  decode speed to memory bandwidth (roofline again); concurrent requests. Use the B1 answer evals
+  to measure the accuracy cost of quantization — speed and accuracy in one table.
+- **Concepts to explain:** prefill vs decode, KV cache, quantization, batching / continuous
+  batching, speculative decoding, why vLLM exists (needs NVIDIA GPUs, D15).
+
+### Track W — AI-assisted development / workflow (was Track D; small parts now, continuous)
+The way the project is built is itself a skill ("harness engineering", "spec-driven development":
+`PLAN.md` is the spec, `CLAUDE.md` the rules).
+- **W1 (done in 0.11):** a Claude Code hook that runs `uv run pytest -q` after file edits, so broken code
+  is caught immediately.
+- **W2:** a "clean reviewer" subagent that reviews the diff before each tag.
+- **W3:** a project skill / slash command for the lab template (prediction → change → eval →
+  report → error analysis).
+- **W4:** a short README section "How this was built with AI": the workflow, and what the user
+  verified himself.
+- **Learn:** context engineering, permissions, why small steps and review matter.
+
+### Track V (v3) — lecture videos (was Track E; idea)
+One video first. `ffmpeg` → audio → smallest local Whisper model (`mlx-whisper` or `whisper.cpp`) →
+read the transcript → bigger model if needed (time vs accuracy on technical terms) → chunks with
+`t_start/t_end` → same index; citations like "Lecture-4.mp4 23:10".
+
+### Track G — course brain: schedule, deadlines, briefings, priorities
+Goal: the tool knows *when* things happen, not only *what* the courses contain. It tells the user
+"you have a submission today", "tomorrow's lab is about X — read these slides, watch this part of
+the lecture", and helps prioritise across courses. Accuracy first: dates come from structured
+sources, never from an LLM guessing.
+
+- **Data sources (structured, no LLM):**
+  - **Canvas calendar iCal feed** (Calendar → Calendar Feed): events and assignment due dates from
+    all Canvas courses in one URL. To Do items are not included.
+  - **TimeEdit subscription link** (Chalmers schedule): lectures, labs, rooms, changes.
+  - **The course index** (v1): links each event to the right slides, lab PDFs and later video
+    timestamps (Track V).
+  - Optional: a Canvas API token for assignment descriptions, points and submission status, if
+    Chalmers allows students to create tokens (D19, user checks).
+  - The feed URLs (and any e-mail app password) are personal secrets: stored in
+    `~/.course-rag/config.toml`, never in git, file mode `chmod 600`; `course-rag doctor` warns if
+    the file is readable by others.
+- **Steps (lab-style):**
+  - **G0 baseline (no code, do it now):** subscribe to both feeds in the phone calendar with alerts.
+    This is what the tool must beat, and it already helps during the exam period.
+  - **G1 sync + tools:** `course-rag sync-calendar` downloads and parses the ICS feeds into
+    `~/.course-rag/calendar.json`; idempotent; MCP tools `get_deadlines(days)` and
+    `get_schedule(days)`. Correctness details: expand recurring events (`RRULE`) with
+    `recurring-ical-events` on top of `icalendar`; convert every time to `Europe/Stockholm` (DST);
+    deduplicate events that appear in both Canvas and TimeEdit (same title + start time). Tests
+    with small self-made `.ics` fixtures, including a DST change and a recurring event.
+  - **G2 briefing:** `course-rag brief --tomorrow`: for each event and deadline, search the index
+    with its title and attach the top sources (slides, lab PDF, later video timestamps).
+    Deterministic, retrieval only. Measure: share of linked sources the user marks relevant.
+  - **G3 notifications:** a local scheduled job (macOS `launchd`, e.g. 07:00) runs sync + brief and
+    sends it. Free channels: e-mail via SMTP (app password) or push to the phone via ntfy. No SMS
+    by default (costs money). ntfy topics on the public server are readable by anyone who knows the
+    name: use a long random topic and send titles and times only, no course text. Known limit:
+    `launchd` only runs when the Mac is awake (a missed run runs at wake-up). Measure: delivered on
+    time, nothing missed compared with G0.
+  - **G4 priorities:** a transparent score per task (days to deadline, weight/points, estimated
+    hours, exam proximity, done or not) → ranked list; MCP tool `get_priorities`. Claude explains
+    the list; the score is rules, not an LLM. Measure: does the user agree with the top 3?
+  - **G5 Claude-written brief (optional):** Claude writes a friendlier morning brief from the G1–G4
+    tools. Cloud scheduled tasks cannot reach the local index, so run Claude Code headless
+    (`claude -p`) from the same `launchd` job with the Pro login; it uses Pro quota, so keep it
+    optional. Compare with the deterministic brief.
+- **Concepts:** iCalendar (ICS), RRULE / recurring events, timezone handling (DST), deduplication,
+  sync / polling, idempotency, scheduling (cron, launchd), push notifications, structured vs
+  unstructured data, tool design, proactive agents, heuristic scoring.
