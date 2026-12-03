@@ -26,7 +26,8 @@ QUERY_TASKS = {
     2: "Given a student's question about their university course, retrieve the lecture slide, "
        "lab instruction, exam or code file that answers it",  # our own, domain-specific
 }
-DEFAULT_PREFIX_VERSION = 1  # Q1 (M37): dev r@5 +6 pp, MRR +1 pp; 7 questions better, 7 worse
+DEFAULT_BATCH_SIZE = 1  # S1: changed only after measuring
+DEFAULT_PREFIX_VERSION = 1 # Q1 (M37): dev r@5 +6 pp, MRR +1 pp; 7 questions better, 7 worse
 
 
 def query_text(query: str, prefix_version: int = DEFAULT_PREFIX_VERSION) -> str:
@@ -43,9 +44,11 @@ class Embedder(Protocol):
 
 
 class OllamaEmbedder:
-    def __init__(self, model: str = DEFAULT_MODEL, prefix_version: int = DEFAULT_PREFIX_VERSION) -> None:
+    def __init__(self, model: str = DEFAULT_MODEL, prefix_version: int = DEFAULT_PREFIX_VERSION,
+                 batch_size: int = DEFAULT_BATCH_SIZE) -> None:
         self.name = model
         self.prefix_version = prefix_version  # only affects queries, so not part of `name`
+        self.batch_size = batch_size  # S1: chunks per Ollama call when embedding documents
         self._check_ready()
 
     def _check_ready(self) -> None:
@@ -60,8 +63,13 @@ class OllamaEmbedder:
             raise
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        # ITER-0: one Ollama call per chunk (slow on purpose). Batched in S1.
-        return [self._embed_one(text) for text in texts]
+        """S1: `batch_size` texts per Ollama call (1 = iteration 0). The per-call overhead (HTTP, JSON,
+        starting work on the GPU) is then paid once per batch instead of once per chunk."""
+        vectors = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start:start + self.batch_size]
+            vectors += ollama.embed(model=self.name, input=batch)["embeddings"]  # same order as `batch`
+        return vectors
 
     def embed_query(self, text: str) -> list[float]:
         return self._embed_one(query_text(text, self.prefix_version))  # Q1: instruction, if any

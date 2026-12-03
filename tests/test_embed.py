@@ -38,20 +38,25 @@ def test_clear_error_when_model_is_missing(monkeypatch):
         OllamaEmbedder("no-such-model:1b")
 
 
-def test_iter0_makes_one_ollama_call_per_chunk(monkeypatch):
+@pytest.mark.parametrize("batch_size, expected_calls", [
+    (1, [["a"], ["b"], ["c"]]),  # iteration 0: one call per chunk
+    (2, [["a", "b"], ["c"]]),  # S1: the last batch is smaller
+    (64, [["a", "b", "c"]]),  # batch larger than the input: one call
+])
+def test_embed_documents_batches_calls_and_keeps_order(monkeypatch, batch_size, expected_calls):
     calls = []
 
     def fake_embed(model, input):
         calls.append(input)
-        return {"embeddings": [[0.0, 1.0]]}
+        return {"embeddings": [[float(ord(text))] for text in input]}  # one vector per text, in order
 
     monkeypatch.setattr(ollama, "show", lambda model: None)
     monkeypatch.setattr(ollama, "embed", fake_embed)
 
-    vectors = OllamaEmbedder().embed_documents(["a", "b", "c"])
+    vectors = OllamaEmbedder(batch_size=batch_size).embed_documents(["a", "b", "c"])
 
-    assert len(vectors) == 3
-    assert calls == ["a", "b", "c"]  # ITER-0: one call each; S1 changes this to batches
+    assert calls == expected_calls
+    assert vectors == [[97.0], [98.0], [99.0]]  # chunk i still gets vector i: no mix-up across batches
 
 
 def test_query_text_version_0_is_the_raw_query():

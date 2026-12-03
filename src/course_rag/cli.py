@@ -16,7 +16,7 @@ from pathlib import Path
 from course_rag.chunk import MAX_CHARS, make_chunks
 from course_rag.config import courses_dir, eval_set_path, index_path, results_path, runs_dir
 from course_rag.evals import evaluate, load_eval_set, summarize
-from course_rag.embed import DEFAULT_PREFIX_VERSION, QUERY_TASKS, OllamaEmbedder
+from course_rag.embed import DEFAULT_BATCH_SIZE, DEFAULT_PREFIX_VERSION, QUERY_TASKS, OllamaEmbedder
 from course_rag.index import load_index, save_index
 from course_rag.report import eval_table, ingest_table, load_runs, render, times_table
 from course_rag.runlog import append_record, make_record
@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("zip", type=Path, help="Path to the Canvas export .zip")
     ingest.add_argument("--iteration", help='Experiment this run belongs to, e.g. "0" or "S1" (a tag only)')
     ingest.add_argument("--label", help='Variant within the experiment, e.g. "batch=64" (a tag only)')
+    ingest.add_argument("--batch", type=int, default=DEFAULT_BATCH_SIZE,
+                        help=f"Chunks per Ollama call (S1; default {DEFAULT_BATCH_SIZE})")
 
     find = commands.add_parser("search", help="Search the indexed course material.")
     find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
@@ -158,7 +160,9 @@ def run_ingest(args: argparse.Namespace) -> None:
         sys.exit(f"error: zip not found: {args.zip}")
     try:
         # Chosen here and passed on (dependency injection). Checked first: fail fast.
-        embedder = OllamaEmbedder()
+        if args.batch < 1:
+            sys.exit("error: --batch must be at least 1")
+        embedder = OllamaEmbedder(batch_size=args.batch)
     except RuntimeError as e:
         sys.exit(f"error: {e}")
     t0 = time.perf_counter()
@@ -191,7 +195,7 @@ def run_ingest(args: argparse.Namespace) -> None:
     # Run log (§0.4): the settings the iterations will change, and what we measured. Numbers only.
     pages = [u for u in units if u.page is not None]
     config = {"model": embedder.name, "chunking": "page", "max_chars": MAX_CHARS,
-              "batch_size": 1, "store": "json"}
+              "batch_size": args.batch, "store": "json"}
     metrics = {
         "files": len({u.file for u in units}), "pdf_pages": len(pages),
         "empty_pages": sum(1 for u in pages if not u.text), "chunks": len(chunks), "chunks_cut": n_cut,
