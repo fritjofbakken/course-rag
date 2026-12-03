@@ -23,6 +23,9 @@
 Per question type (r@5 / MRR): lecture 0.60 / 0.40 · lab 1.00 / 0.33 · swedish 1.00 / 0.75 · exam 1.00 / 0.33 · figure 1.00 / 0.20 · paraphrase 1.00 / 1.00.
 Noise: two earlier dev runs of the same code gave embed 35.2 s and 33.9 s, and query 70.9 ms; the quality numbers were identical.
 **Observations:** Förvåna mig att jag kunde lära mig så mycket på två dagar. Har kommit såhär långt på 2 heldagar, och det var väldigt lärorikt. Förstår nu hela pipelinen från Ingest->Extract->Chunk->Embed->Search (->Eval->Report). Det var också lärorikt att använda hooks, och ser verkligen hur det gynnar co-programming med en AI. Det som förvånar mig är väl att även iteration 0 ger ändå någorlunda okej svar, med mrr på 0.47. Sure det är ganska dåligt egentligen, men med bra frågor så får man bättre svar. recall@5 är 0.83 vilket visar att jag ofta "hittar" rätt artiklar, men behöver reranka tillexempel för att rätt ska hamna överst.  Det förvåna mig också hur lång tid embedding tar (33 s, 92 % av ingest)! Tiden går åt till att köra transformer-modellen 703 gånger, ett Ollama-anrop per chunk, för att skapa vektorerna. Själva jämförelsen av vektorerna (skalärprodukter mot 703 × 1024 tal) i sökningen tar bara ~40 ms. Vill verkligen få embedding att gå snabbare. Också lärt mig om evals, hur viktigt det är att ha och att kunna förstå vikten i dem. Väldigt svårt också att skriva tool design för MCP, för jag hade ingen kunskap om "vad är en bra struktur" för en MCP tool. Inte lärt mig det helt men börjar förstå. Lärde mig lite om hur vectorerna faktiskt funkade och embeddings, transformers. Nu fattar jag faktiskt vad som händer och varför skalar product ens händer: det är för att få fram ett cosinus värde, alltså ett värde på "hur nära är vectorerna" där längden inte spelar någon roll. Ju mer vektorerna pekar åt samma håll, alltså cosinus närmare 1, desto mer relaterade; närmare 0 (vinkelräta) betyder orelaterade. (Det är *cosine distance* = 1 − cosinus som är 0 när de är nära.)
+
+
+Ytterligare, när vi la till inspect embeddings, så var det väldigt coolt att see alla vectorer i en plot. väldigt förvånande att alla labbar endast täcker en liten del av allt som lectures täcker, men också rimligt för det är ett helt annat sätt att skriva på.
 **Error analysis:** Vi fick miss i top 5 rankingen i Q03 och Q04 av våra evals. 
 - Q03 missade vi eftersom det var väldigt många slides som "matchade" med bisection och throughput eftersom de är väldigt vanliga termer. Skillnaden mellan den som blev rank 1 och rank 8 var bara 0.07, alltså alla var vädlgt relaterade. Kanske måste man minska chunken och endast få mer "fine grain" chunks? eller så kanse det hjälper att "ta med alla" i rankingen som faktiskt är relaterade och sen kolla mer noggrant på dem. En sak till som vi missade var formeln i sida 23, som är väsentlig, men efter extraktionen blir den obegriplig text (`γmax≥𝛾𝐵= 𝑁 2Bc …`), så den bidrar nästan bara med brus till sidans vektor. En till anledning var nog för att frågan var ganska vag, alltså svårtolkad och kunde betyda mycket så jag förstår men jag vill på något sätt träna denna till att förstå sånt också, baserat på contextet.
 - Q04: Frågan var lite för vag för modellen att förstå. Rätt sida hamnade på plats 6. Det verkar vara lite semantic dilution från boilerplate här också eftersom på varje sida stå rdet sidonummer och "DAT575 - Lecture 3 this lecture used slides from G. Michelogiannakis, course EE 382C @ Stanford" vilket "späder" ut vektorerna. Jag vill hitta ett sätt att minska dilution, och rensa dessa onödigheter, samt ranka om bättre. Men vet annars inte varför detta gick dåligt...
@@ -67,7 +70,7 @@ Dev per style (r@5): direct 1.00 · exact_term 0.83 · typo 0.80 · paraphrase 0
 Dev per source (r@5): exam 1.00 · reference 1.00 · lecture ~0.7 · lab_pdf 0.60 · lab_code 0.60 · canvas_page 0.00 (not indexed, Q13).
 v1 set (12 questions) gave r@5 0.83 / MRR 0.47 on the same system: the small set overstated recall.
 
-**Observations:**
+**Observations:** Uppdaterade en massa evals som var lite mer välgrundade och nyanserade men realistiska. MRR blev lite bättre faktiskt och Recall också, men vi hoppade över några av frågorna, framför allt NONE och de som kräver "multihop" splittade vi för multihopp går inte än.
 
 ## F0 — figure audit (2026-12-03, `scripts/audit_pages.py`, commit a85ed58)
 **Setup:** per PDF, lines on ≥ 50 % of the file's pages are treated as boilerplate and removed (plus bare page numbers); a page with < 50 chars left is *near-empty*. Measures only; the index is unchanged.
@@ -81,6 +84,26 @@ v1 set (12 questions) gave r@5 0.83 / MRR 0.47 on the same system: the small set
 - Example: myL6 "Output Queue States": even the table is an image; pypdf sees only the title.
 
 **Observations:**
+
+## Q1 Assymetric embedding
+Man lägger alltså till en liten instruktion framför searchen. några enstaka fler token men förmodligen bättra search kvalitet.
+
+1. Jag gissar att recall blir kanske 2% bättre, MMR kanske 4% men baserar på ingenting. Tror nog att parapgrase och short tjänas bäst, för då kommer de söka "bredare" och vet att den letar efter någon slags förklaring. Tror inget blir sämre av dethär. Figurefrågorna blir nog inte bättre
+
+**Setup (Claude):** `Instruct: {task}\nQuery:{query}` in front of the query only (documents unchanged, no re-ingest). Version 1 = the model card's default task; version 2 = our own course-specific task. Code a3d89fa; runs #9-#10 (repeated as #12-#13: identical quality, only latency varied).
+
+**Numbers (dev, n=33, set 62f0d2):**
+
+| prefix | r@1 | r@3 | r@5 | r@10 | MRR |
+|---|---|---|---|---|---|
+| 0 (baseline-v2) | 0.39 | 0.67 | 0.73 | 0.82 | 0.53 |
+| **1 generic** | 0.39 | 0.64 | **0.79** | 0.82 | 0.54 |
+| 2 course-specific | 0.36 | 0.58 | 0.70 | 0.76 | 0.50 |
+
+Per question, prefix 1 vs 0: 7 better (q01 5→1, q04, q07, q08, q24, q36 miss→5, q47 3→1), 7 worse (q03, q06, q10, q11, q22, q26, q33 7→miss), 19 unchanged. The r@5 gain is two questions crossing rank 5; the per-question balance is even, so it may be sampling noise.
+Decision M37: keep prefix 1 as the default (zero cost); re-check after Q12/Q9 and on the test split at release.
+
+**Error analysis:**
 
 ## Predictions for v1 (Claude's estimate, 2026-12-02; check at release)
 - MRR 0.47 → ~0.70–0.80 (biggest single gain: Q10 reranking, +15–25 pp); recall@5 0.83 → ~0.90–0.95.
