@@ -13,6 +13,7 @@ import sys
 import time
 from pathlib import Path
 
+from course_rag.boilerplate import clean_by_file
 from course_rag.chunk import MAX_CHARS, make_chunks
 from course_rag.config import courses_dir, eval_set_path, index_path, results_path, runs_dir
 from course_rag.evals import evaluate, load_eval_set, summarize
@@ -50,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--label", help='Variant within the experiment, e.g. "batch=64" (a tag only)')
     ingest.add_argument("--batch", type=int, default=DEFAULT_BATCH_SIZE,
                         help=f"Chunks per Ollama call (S1; default {DEFAULT_BATCH_SIZE})")
+    ingest.add_argument("--boilerplate", type=int, choices=(0, 1), default=0,
+                        help="1 = remove repeated footers/headers from the EMBEDDED text (Q12); "
+                             "the stored text is unchanged. Default 0 until measured")
 
     find = commands.add_parser("search", help="Search the indexed course material.")
     find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
@@ -175,7 +179,10 @@ def run_ingest(args: argparse.Namespace) -> None:
     t2 = time.perf_counter()
     chunks = make_chunks(units)
     t3 = time.perf_counter()
-    vectors = embedder.embed_documents([c.text for c in chunks])
+    texts = [c.text for c in chunks]
+    if args.boilerplate:  # Q12: embed the cleaned text, store and show the original (citations unchanged)
+        texts = clean_by_file([c.file for c in chunks], texts)
+    vectors = embedder.embed_documents(texts)
     t4 = time.perf_counter()
     size = save_index(index_path(), args.course, chunks, vectors, embedder.name)
     t5 = time.perf_counter()
@@ -195,7 +202,7 @@ def run_ingest(args: argparse.Namespace) -> None:
     # Run log (§0.4): the settings the iterations will change, and what we measured. Numbers only.
     pages = [u for u in units if u.page is not None]
     config = {"model": embedder.name, "chunking": "page", "max_chars": MAX_CHARS,
-              "batch_size": args.batch, "store": "json"}
+              "batch_size": args.batch, "boilerplate": args.boilerplate, "store": "json"}
     metrics = {
         "files": len({u.file for u in units}), "pdf_pages": len(pages),
         "empty_pages": sum(1 for u in pages if not u.text), "chunks": len(chunks), "chunks_cut": n_cut,
