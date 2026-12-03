@@ -48,6 +48,29 @@ def test_code_hits_are_cited_by_line_range():
     assert "Labs/run.cfg · lines 1-30" in text and "cite as: (Labs/run.cfg, lines 1-30)" in text
 
 
+def test_thin_pages_are_flagged_as_figures(mcp):
+    text = call(mcp, {"query": "page 2", "course": "A", "k": 1}).content[0].text
+    assert "· figure: likely" in text  # "page 2" is far below MIN_REMAINING chars of real text
+
+
+def test_get_page_image_returns_text_and_a_png(mcp, tmp_path):
+    import pypdfium2 as pdfium
+    pdf = tmp_path / "courses" / "A" / "f.pdf"
+    pdf.parent.mkdir(parents=True)
+    doc = pdfium.PdfDocument.new()
+    for _ in range(3):
+        doc.new_page(720, 540)
+    doc.save(pdf)
+    content = asyncio.run(mcp.call_tool("get_page_image", {"course": "A", "file": "f.pdf", "page": 2})).content
+    assert content[0].type == "text" and "cite as: (f.pdf, p.2)" in content[0].text
+    assert content[1].type == "image" and content[1].mime_type == "image/png"
+
+
+def test_get_page_image_rejects_a_missing_page(mcp):
+    with pytest.raises(ToolError, match="pages 1-3"):
+        asyncio.run(mcp.call_tool("get_page_image", {"course": "A", "file": "f.pdf", "page": 9}))
+
+
 def test_unknown_course_is_rejected(mcp):
     with pytest.raises(ToolError, match="A"):    # the error names the valid course
         call(mcp, {"query": "x", "course": "B"})

@@ -183,3 +183,23 @@ kanske 25 sekunder istället? Tror att overhead tillslut kommer minska och att �
 The same system scored r@5 0.79 / MRR 0.55 on v2: the drop is the harder set, not a change in the system. From now on compare against this row.
 
 **Observations:**
+
+## F2 — `get_page_image` and `figure: likely`, first check (2026-12-03)
+**Change:** `search_notes` marks thin hits `figure: likely` (computed on the original text, M41); new read-only tool `get_page_image(course, file, page)` returns a text line (`cite as:`) + the rendered page as MCP image content (1024 px). Description still a draft.
+
+**Check (one Claude Code session in the study folder; tool calls read from the session log):**
+
+| Prompt | What happened |
+|---|---|
+| "get_page_image myL5 p.36, describe the figure, no other tools" | ✅ The image reaches the model: it described Class 0 / Class 1 buffers, FSM, Network/Terminal and the arrow "Dependency is only from 0 to 1, not 1 to 0", text that exists only in the image. **No fallback needed (M41).** It first called ToolSearch (deferred tool loading). |
+| Max-min, 3 flows (q55) | search_notes returned myL9 p.20 at rank 3 **with `figure: likely`**, but Claude did **not** fetch it: it answered with "water-filling, general knowledge". After the user said "use get_page_image" it fetched p.20, found the exact formula and worked example, and corrected itself: "the method I called general knowledge is in the course material". |
+| Oversubscribed terminal (q54) | ✅ Fetched myL4 p.68 and p.69 **on its own** after one search (k=6), read the link utilisation numbers from the chart, cited both pages, and labelled its own explanation ("my interpretation"). |
+| Citations | ✅ PDF page, not the printed number (p.36 vs 39; p.20 vs 23). |
+
+**Findings:**
+1. *MCP images work in Claude Code* (SDK `Image` → image content → the model sees it). Claude Code also stores each image result as a PNG in the session folder.
+2. *The flag alone is not enough:* once Claude chose general knowledge over a flagged hit. The description needs a rule like "if a hit marked `figure: likely` may hold the answer, look at it before answering from general knowledge" (the user writes it).
+3. *The user does not see the image* returned by the tool: it goes to the model only. When asked, Claude showed it with its own file-sharing tool (SendUserFile) using the PNGs Claude Code saved, but it **called get_page_image twice more first** (myL4 p.68/69 fetched twice in total), which it did not report.
+4. *Self-reported token costs are estimates, not measurements* (≈ width × height / 750 ≈ 1 050 per image, by its own formula), and one claim ("0 extra to show them") was wrong because of the repeated calls. Images stay in the context for the rest of the session, so each later turn carries them (a reason to start a new session per topic).
+
+**Observations:**
