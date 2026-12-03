@@ -26,7 +26,7 @@ QUERY_TASKS = {
     2: "Given a student's question about their university course, retrieve the lecture slide, "
        "lab instruction, exam or code file that answers it",  # our own, domain-specific
 }
-DEFAULT_BATCH_SIZE = 1  # S1: changed only after measuring
+DEFAULT_BATCH_SIZE = 32  # S1 (M38): embed 35.9 s -> 27.6 s; flat from 8 to 64 (compute-bound)
 DEFAULT_PREFIX_VERSION = 1 # Q1 (M37): dev r@5 +6 pp, MRR +1 pp; 7 questions better, 7 worse
 
 
