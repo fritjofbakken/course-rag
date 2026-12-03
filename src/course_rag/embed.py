@@ -26,7 +26,7 @@ QUERY_TASKS = {
     2: "Given a student's question about their university course, retrieve the lecture slide, "
        "lab instruction, exam or code file that answers it",  # our own, domain-specific
 }
-DEFAULT_PREFIX_VERSION = 0  # changed only after Q1 is measured
+DEFAULT_PREFIX_VERSION = 1  # Q1 (M37): dev r@5 +6 pp, MRR +1 pp; 7 questions better, 7 worse
 
 
 def query_text(query: str, prefix_version: int = DEFAULT_PREFIX_VERSION) -> str:

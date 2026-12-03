@@ -57,7 +57,7 @@ def main() -> None:
         print(f"    {cosine(by_id[a]['vector'], by_id[b]['vector']):.3f}  {a.split(':', 1)[1]} <-> {b.split(':', 1)[1]}")
 
     print("\n(b) Word pairs (embedded now with the index's model)")
-    embedder = OllamaEmbedder(index["model"])
+    embedder = OllamaEmbedder(index["model"], prefix_version=0)  # word pairs: raw text, as measured in 0.13
     for a, b in WORD_PAIRS:
         print(f"    {cosine(embedder.embed_query(a), embedder.embed_query(b)):.3f}  {a!r} <-> {b!r}")
 
