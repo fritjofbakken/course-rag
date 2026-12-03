@@ -51,9 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--label", help='Variant within the experiment, e.g. "batch=64" (a tag only)')
     ingest.add_argument("--batch", type=int, default=DEFAULT_BATCH_SIZE,
                         help=f"Chunks per Ollama call (S1; default {DEFAULT_BATCH_SIZE})")
-    ingest.add_argument("--boilerplate", type=int, choices=(0, 1), default=0,
+    ingest.add_argument("--boilerplate", type=int, choices=(0, 1), default=1,
                         help="1 = remove repeated footers/headers from the EMBEDDED text (Q12); "
-                             "the stored text is unchanged. Default 0 until measured")
+                             "the stored text is unchanged. Default 1 (Q12-A, M40)")
 
     find = commands.add_parser("search", help="Search the indexed course material.")
     find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
