@@ -158,3 +158,20 @@ kanske 25 sekunder istället? Tror att overhead tillslut kommer minska och att �
 4. *Speed:* answers felt fast; a search is ~0.1 s (index load ~45 ms + query embed + search), the rest is the model writing.
 
 **Observations:**
+
+## F0+ — Hand-labelled sample of thin pages (2026-12-03, `scripts/sample_pages.py`)
+**Setup:** population = 344 thin PDF pages (< 100 chars left after boilerplate removal, the M41 rule that OCR will use). Random sample of 30 (seed 575, list in `~/.course-rag/inspect/f0plus/sample.json`), each rendered at 1024 px. Labelled by the user: *valuable text* = text in the image that is missing from the extracted text and would help answer a question; *needs image* noted separately.
+
+**Numbers:**
+
+| Label | Pages | Share |
+|---|---|---|
+| valuable text: yes | 18 | 60 % (of which 7 marked uncertain: "might", "kanske", "?") |
+| valuable text: no | 12 | 40 % (incl. 2 completely blank slides, myL5 p.53 and p.57) |
+| needs image (note) | 25 | 83 % (17 of the 18 "yes" pages also need the image) |
+
+- With n = 30 the share has a 95 % interval of roughly ±17 pp (60 % → ~43–77 %). Confident "yes" only: 11/30 (37 %).
+- Prediction (user, earlier): ~40 % valuable text. Measured: 37 % confident, 60 % including uncertain.
+- Meaning for the plan: OCR (F3a) should add text to roughly half of the 344 thin pages (~130–200 pages); seeing the page (F2) matters for most of them. The two jobs overlap: a typical thin slide is "text + figure".
+
+**Observations:**

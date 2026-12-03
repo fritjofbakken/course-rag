@@ -610,6 +610,24 @@ Template:
 **Effect:** –
 **Related:** agentic RAG, chunking
 
+### Image tokens
+**Definition (my words):**
+**Used in:** F2 (M41) — a slide rendered at 1024×768 costs ~1 050 tokens (≈ width × height / 750); larger images are scaled down by Claude.
+**Effect:** –
+**Related:** token budget, multimodal RAG
+
+### Page rendering / lazy caching
+**Definition (my words):**
+**Used in:** F1 (M41) — `pypdfium2` turns a PDF page into a PNG only when it is first asked for, then keeps it in `~/.course-rag/pages/` under the file's SHA-256.
+**Effect:** –
+**Related:** caching, content hashing
+
+### Sampling (estimate a share from a random sample)
+**Definition (my words):**
+**Used in:** F0+ — 30 random near-empty pages (fixed seed) labelled by hand instead of all 239.
+**Effect:** –
+**Related:** data quality audit, sampling noise
+
 ## E1 — eval set v2
 
 ### Pooling / relevance judgement
