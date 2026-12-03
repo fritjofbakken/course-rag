@@ -50,6 +50,38 @@ Dessutom har jag ingen aning om alla html filer följer med i exporten, det bord
 - q04: p.5 och p.32 är nästan dubbletter för modellen (0.827), så det var naturligt att p.5 vann.
 - In the plot, labs, code and the exam cluster together; lectures spread over the whole plot.
 
+## E1 — eval set v2 and baseline-v2 (2026-12-03, code 1f34c6e, run log 29b3d5d)
+**Setup:**
+- Same system as iteration 0: the retrieval code (ingest, extract, chunk, embed, index, search) and the index are identical to `v0.0.1-baseline` (`git diff` empty). Only the ruler changed (`evals.py`, `cli.py`).
+- Eval set v2 (sha256 `62f0d2`, frozen): 50 questions, 36 dev / 14 test (stratified by source, seed 575, M36). Fields `source` and `style`; multi-hop questions with `match: all`; `none` (3) and `canvas_page` (1) questions left out of the totals.
+- Relevance judgements (pooling): q03 + lab1 p.4, q04 + myL3 p.30 (judged by Claude on the user's request, reviewed by the user); q12 reworded without the slide title words.
+
+**Numbers (baseline-v2):**
+
+| Split | n scored | r@1 | r@3 | r@5 | r@10 | MRR |
+|---|---|---|---|---|---|---|
+| dev | 33 | 0.39 | 0.67 | **0.73** | 0.82 | **0.53** |
+| test (run once, reference) | 13 | 0.38 | – | 0.62 | 0.69 | 0.51 |
+
+Dev per style (r@5): direct 1.00 · exact_term 0.83 · typo 0.80 · paraphrase 0.75 · swedish 0.71 · figure 0.40 · short 0.40 · multi_hop 0.00 (any-of: 1.00).
+Dev per source (r@5): exam 1.00 · reference 1.00 · lecture ~0.7 · lab_pdf 0.60 · lab_code 0.60 · canvas_page 0.00 (not indexed, Q13).
+v1 set (12 questions) gave r@5 0.83 / MRR 0.47 on the same system: the small set overstated recall.
+
+**Observations:**
+
+## F0 — figure audit (2026-12-03, `scripts/audit_pages.py`, commit a85ed58)
+**Setup:** per PDF, lines on ≥ 50 % of the file's pages are treated as boilerplate and removed (plus bare page numbers); a page with < 50 chars left is *near-empty*. Measures only; the index is unchanged.
+
+**Numbers:**
+- 239 of 687 PDF pages (35 %) are near-empty. All of them are lecture slides; labs, manual and exam: 0 %.
+- Worst: myL6-routers 64 % (35/55), myL5-deadlocks 59 %, myL4-flowcontrol 49 %, myL7-allocators 47 %; most in absolute terms: myL2-topologies 46.
+- My prediction: ~100 pages, "some lecture". Measured: 239, all in lectures.
+- Figure questions (q46–q50 + earlier ones), dev: r@5 0.40, MRR 0.20. The hits share words with the slide *title*; the misses (q46 RC, q50 protocol classes) have the answer only in the image.
+- Finding: the footer is not a clean line. pypdf glues the page number to it (`24DAT575 - Lecture 1`), so it differs on every page and the detector misses it; ~20 chars of footer stay. 239 is therefore an underestimate, and Q12 needs a smarter detector (e.g. compare lines with digits removed).
+- Example: myL6 "Output Queue States": even the table is an image; pypdf sees only the title.
+
+**Observations:**
+
 ## Predictions for v1 (Claude's estimate, 2026-12-02; check at release)
 - MRR 0.47 → ~0.70–0.80 (biggest single gain: Q10 reranking, +15–25 pp); recall@5 0.83 → ~0.90–0.95.
 - The baseline overstates quality: with 25–40 eval questions (figures, Canvas pages, code) the baseline numbers will drop.
