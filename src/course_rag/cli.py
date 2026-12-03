@@ -58,6 +58,9 @@ def main(argv: list[str] | None = None) -> int:
     evaluate_cmd.add_argument("course", help="Course code, e.g. DAT575 (uses ~/.course-rag/evals/<COURSE>.jsonl)")
     evaluate_cmd.add_argument("--iteration", help='Experiment this run belongs to, e.g. "0" (a tag only)')
     evaluate_cmd.add_argument("--label", help='Variant within the experiment (a tag only)')
+    evaluate_cmd.add_argument("--split", choices=("dev", "test", "all"), default="dev",
+                              help="Which questions: dev (default, tune on these), test (rarely), or all")
+    evaluate_cmd.add_argument("--note", help="Short public note stored in the run record (no course text)")
 
     report_cmd = commands.add_parser("report", help="Show logged runs compared with the baseline.")
     report_cmd.add_argument("--markdown", action="store_true", help="Print a Markdown table (for the README)")
@@ -86,7 +89,7 @@ def run_eval(args: argparse.Namespace) -> None:
     path = eval_set_path(args.course)
     if not path.exists():
         sys.exit(f"error: no eval set at {path}: write the questions first (step 0.7).")
-    questions = load_eval_set(path)
+    questions = load_eval_set(path, None if args.split == "all" else args.split)
     index = load_index(index_path())
     try:
         embedder = OllamaEmbedder(index["model"])  # same model as the index
@@ -96,27 +99,37 @@ def run_eval(args: argparse.Namespace) -> None:
     results = evaluate(index, embedder, questions)
     summary = summarize(results)
 
-    print(f"{args.course}: {summary['n']} questions   " + "   ".join(
-        f"{key} {summary[key]:.2f}" for key in ("recall@1", "recall@3", "recall@5", "recall@10", "mrr")))
+    not_scored = ", ".join(f"{s} {n}" for s, n in summary["n_not_scored"].items())
+    print(f"{args.course} [{args.split}]: {summary['n']} scored questions (left out: {not_scored})   "
+          + "   ".join(f"{key} {summary[key]:.2f}"
+                       for key in ("recall@1", "recall@3", "recall@5", "recall@10", "mrr")))
     print(f"query latency median {summary['query_ms_median']} ms, p95 {summary['query_ms_p95']} ms; "
           f"context (top 5) median {summary['context_chars_median']:.0f} chars ≈ "
-          f"{summary['context_chars_median'] / 4:.0f} tokens\n")
-    for qtype, s in summary["by_type"].items():
-        print(f"  {qtype:<11} n={s['n']:<3} recall@5 {s['recall@5']:.2f}   mrr {s['mrr']:.2f}")
-    print("\nMisses at k=5 (for error analysis):")
+          f"{summary['context_chars_median'] / 4:.0f} tokens")
+    groups = [("by source", summary["by_source"]), ("by style", summary["by_style"]),
+              ("multi-hop", summary["multi_hop"])]
+    for title, group in groups:
+        print(f"\n{title}:")
+        for name, s in group.items():
+            print(f"  {name:<12} n={s['n']:<3} recall@5 {s['recall@5']:.2f}   mrr {s['mrr']:.2f}")
+    print("\nMisses at k=5 (for error analysis; none questions are expected to miss):")
     by_id = {q["id"]: q for q in questions}
     for r in results:
-        if r["rank"] is None or r["rank"] > 5:
+        if r["source"] != "none" and (r["rank"] is None or r["rank"] > 5):
             q = by_id[r["id"]]
             wanted = ", ".join(f"{e['file']}" + (f" p.{e['page']}" if "page" in e else "") for e in q["expected"])
-            print(f"  {r['id']} [{r['type']}] rank {r['rank'] or '-'}: {q['question']}\n"
+            print(f"  {r['id']} [{r['source']}] rank {r['rank'] or '-'}: {q['question']}\n"
                   f"     expected {wanted}\n     got      {', '.join(r['top_hits'][:3])}")
 
     # Public log: numbers only. Private details (question text, top hits) in ~/.course-rag/runs/.
     config = {"model": index["model"], "chunking": "page", "max_chars": MAX_CHARS, "prefix_version": 0,
               "store": "json", "search": "python-loop", "k_max": 10}
     record = make_record("eval", args.course, config, summary, args.iteration, args.label)
-    record["eval_set"] = {"n": len(questions), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()[:12]}
+    # split is part of the eval set's identity: the report only compares runs on the same questions.
+    record["eval_set"] = {"n": len(questions), "split": args.split,
+                          "sha256": hashlib.sha256(path.read_bytes()).hexdigest()[:12]}
+    if args.note:
+        record["note"] = args.note
     append_record(results_path(), record)
     runs_dir().mkdir(parents=True, exist_ok=True)
     (runs_dir() / f"{record['run_id']}.json").write_text(json.dumps({"questions": questions, "results": results}, indent=1))

@@ -6,6 +6,11 @@ its expected sources (file + page, or file only for code). No LLM is involved (M
 - rank      = position of the first correct hit (1 = best), None if not found
 - recall@k  = share of questions with rank <= k
 - MRR       = mean of 1/rank (0 when not found): rewards being near the top
+
+Eval set v2 (E1, M36): every question has `source`, `style` and `split` (dev/test).
+Multi-hop questions with `"match": "all"` count as found only when ALL expected sources are in the
+results (rank = position of the last one); `rank_any` is kept too. `none` questions (answer not in
+the material) and `canvas_page` questions (not indexed yet, Q13) are left out of the overall scores.
 """
 
 from __future__ import annotations
@@ -23,8 +28,13 @@ KS = (1, 3, 5, 10)
 CONTEXT_K = 5  # what search_notes will hand to Claude (0.9): the context it costs
 
 
-def load_eval_set(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+NOT_SCORED = {"none", "canvas_page"}  # left out of the overall scores (see the module docstring)
+
+
+def load_eval_set(path: Path, split: str | None = None) -> list[dict]:
+    """All questions, or only one split ("dev"/"test"); a question without a split counts as dev."""
+    questions = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return [q for q in questions if split is None or q.get("split", "dev") == split]
 
 
 def is_correct(hit: Hit, expected: list[dict]) -> bool:
@@ -40,6 +50,12 @@ def first_correct_rank(hits: list[Hit], expected: list[dict]) -> int | None:
         if is_correct(hit, expected):
             return rank
     return None
+
+
+def all_found_rank(hits: list[Hit], expected: list[dict]) -> int | None:
+    """Rank at which EVERY expected source has appeared (multi-hop); None if one is missing."""
+    ranks = [first_correct_rank(hits, [e]) for e in expected]
+    return None if not ranks or None in ranks else max(ranks)
 
 
 def recall_at_k(ranks: list[int | None], k: int) -> float:
@@ -64,9 +80,12 @@ def evaluate(index: dict, embedder: Embedder, questions: list[dict], k_max: int 
         t0 = time.perf_counter()
         hits = search(index, embedder.embed_query(q["question"]), k=k_max, course=q["course"])
         query_ms = (time.perf_counter() - t0) * 1000  # embed query + search (index already loaded)
+        rank_any = first_correct_rank(hits, q["expected"])
+        match_all = q.get("match") == "all"
         results.append({
-            "id": q["id"], "type": q.get("type", "other"),
-            "rank": first_correct_rank(hits, q["expected"]),
+            "id": q["id"], "source": q.get("source", "other"), "style": q.get("style", []),
+            "match_all": match_all, "rank_any": rank_any,
+            "rank": all_found_rank(hits, q["expected"]) if match_all else rank_any,
             "query_ms": round(query_ms, 1),
             "context_chars": sum(len(h.text) for h in hits[:CONTEXT_K]),
             "top_hits": [h.id for h in hits[:CONTEXT_K]],  # for error analysis (kept private)
@@ -75,18 +94,25 @@ def evaluate(index: dict, embedder: Embedder, questions: list[dict], k_max: int 
 
 
 def summarize(results: list[dict]) -> dict:
-    """recall@k and MRR overall and per question type, plus latency and context size."""
-    def scores(rs: list[dict]) -> dict:
-        ranks = [r["rank"] for r in rs]
+    """Overall scores (none and canvas_page left out), per source and per style, multi-hop
+    all vs any, plus latency and context size."""
+    def scores(rs: list[dict], key: str = "rank") -> dict:
+        ranks = [r[key] for r in rs]
         return {"n": len(rs), **{f"recall@{k}": round(recall_at_k(ranks, k), 3) for k in KS},
                 "mrr": round(mrr(ranks), 3)}
 
+    scored = [r for r in results if r["source"] not in NOT_SCORED]
+    multi = [r for r in scored if r["match_all"]]
     latencies = [r["query_ms"] for r in results]
     return {
-        **scores(results),
+        **scores(scored),
+        "n_not_scored": {s: sum(r["source"] == s for r in results) for s in sorted(NOT_SCORED)},
         "query_ms_median": round(statistics.median(latencies), 1),
         "query_ms_p95": round(p95(latencies), 1),
         "context_chars_median": statistics.median(r["context_chars"] for r in results),
-        "by_type": {t: scores([r for r in results if r["type"] == t])
-                    for t in sorted({r["type"] for r in results})},
+        "by_source": {s: scores([r for r in results if r["source"] == s])
+                      for s in sorted({r["source"] for r in results} - {"none"})},
+        "by_style": {s: scores([r for r in scored if s in r["style"]])
+                     for s in sorted({s for r in scored for s in r["style"]})},
+        "multi_hop": {"all": scores(multi), "any": scores(multi, "rank_any")} if multi else {},
     }
