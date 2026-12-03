@@ -36,9 +36,18 @@ def test_too_few_pages_means_no_boilerplate():
 def test_detection_is_per_file_and_order_is_kept():
     files = ["L3.pdf"] * 3 + ["lab.cfg"]
     texts = ["L3 footer\na", "L3 footer\nb", "L3 footer\nc", "L3 footer\nk = 8;"]
-    assert clean_by_file(files, texts) == ["a", "b", "c", "L3 footer\nk = 8;"]  # the cfg file keeps it
+    cleaned = clean_by_file(files, texts, min_remaining=0)  # tests detection only, not the length rule
+    assert cleaned == ["a", "b", "c", "L3 footer\nk = 8;"]  # the cfg file keeps it
 
 
 def test_a_page_with_only_boilerplate_keeps_its_original_text():
     texts = ["L3 footer\na", "L3 footer\nb", "L3 footer\n7"]  # page 3: footer + page number only
     assert clean_by_file(["L3.pdf"] * 3, texts)[2] == "L3 footer\n7"  # decision A: nothing to embed otherwise
+
+
+def test_q12a_only_pages_with_enough_text_left_are_cleaned():
+    long_body = "x" * 120
+    texts = ["L3 footer\n" + long_body, "L3 footer\nRouter Pipeline", "L3 footer\nshort"]
+    cleaned = clean_by_file(["L3.pdf"] * 3, texts, min_remaining=100)
+    assert cleaned[0] == long_body  # enough content: footer removed
+    assert cleaned[1] == "L3 footer\nRouter Pipeline"  # title-only slide keeps the footer (length normalizer)

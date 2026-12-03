@@ -17,6 +17,10 @@ from collections import Counter
 
 MIN_SHARE = 0.5  # on at least half of the file's pages
 MIN_PAGES = 3  # with fewer pages, "repeated" means nothing (a single code file is one unit)
+# Q12-A (M39): only clean a page that keeps at least this much real text. Removing the footer from
+# a title-only slide made it a "magnet" for every query on its topic (Q12 run: r@5 0.79 -> 0.61);
+# the footer acts as a length normalizer there. Revisit when OCR (F3a) gives figure pages text.
+MIN_REMAINING = 100
 
 
 def normalize(line: str) -> str:
@@ -40,13 +44,14 @@ def strip_boilerplate(text: str, boilerplate: set[str]) -> str:
     return "\n".join(kept).strip()
 
 
-def clean_by_file(files: list[str], texts: list[str]) -> list[str]:
+def clean_by_file(files: list[str], texts: list[str], min_remaining: int = MIN_REMAINING) -> list[str]:
     """Texts to embed, in the same order: boilerplate is detected within each file separately.
 
-    A page with nothing left (a figure-only slide: only the footer was text) keeps its original
-    text (decision A, Q12): it then behaves as before, and OCR (F3a) can give it real text later."""
+    A page with less than `min_remaining` chars left (e.g. a figure slide: title + footer) keeps its
+    original text (Q12-A): it then behaves as before, and OCR (F3a) can give it real text later."""
     pages_of: dict[str, list[str]] = {}
     for file, text in zip(files, texts):
         pages_of.setdefault(file, []).append(text)
     found = {file: find_boilerplate(pages) for file, pages in pages_of.items()}
-    return [strip_boilerplate(text, found[file]) or text for file, text in zip(files, texts)]
+    cleaned = [strip_boilerplate(text, found[file]) for file, text in zip(files, texts)]
+    return [c if len(c) >= min_remaining else text for c, text in zip(cleaned, texts)]
