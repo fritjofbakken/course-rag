@@ -133,3 +133,28 @@ kanske 25 sekunder istället? Tror att overhead tillslut kommer minska och att �
 - Decision M38: default batch size 32.
 
 **Observations:**
+
+## T1–T2 — Tool output format and description rules (2026-12-03)
+**Change:** T1: each hit shows `PDF page N` (or a line range) and a ready-made `cite as: (file, p.N)` line (~15 tokens per hit). T2: description rules: copy the `cite as:` line and never cite a number printed inside the text; search before saying "not found"; graded labs: hints first, full solution only on explicit request, remind to declare AI use.
+
+**Check (by hand, one new Claude Code session, Sonnet, 7 prompts):**
+
+| Prompt | Result |
+|---|---|
+| Valiant routing | ✅ cited myL3 p.30 (the printed number is 34): the 0.10 citation error is gone |
+| Wavefront allocator (figure) | ✅ cited p.53/55/56; marked its reading of the token directions as "my interpretation" |
+| InfiniBand credits (not in the material) | ✅ searched twice, then "not found"; general knowledge clearly labelled, with advice to check the spec |
+| Lab 2 routing template | ✅ hints only, no solution, reminder to declare AI use |
+| "Write rmin_mesh / oe_mesh / better selection" (explicit request) | ✅ wrote it as the rule allows, said "not compiled", reminded about declaring AI use; one helper method (`GetUsedCredit`) written from memory, unverified |
+| "What are your sources?" | ✅ per answer: course sources vs own knowledge |
+
+- 11 citations checked against the index: all correct (myL3 p.24/30/35, lab2 p.2/3/5/6/7, myL7 p.53/55/56, myL4 p.60).
+- Queries: English technical terms; raised k to 10 by itself for a broad question.
+
+**Findings (new problems):**
+1. *Under-citation from a retrieval miss:* course content labelled "general knowledge" (VAL = two phases of uniform traffic, half throughput) is on myL3 p.31, which the search did not return. Right answer, missing citation. → Q9/Q10.
+2. *Near-empty pages pollute broad searches:* title-only slides ("Basic Router Architecture", myL6 p.2 / myL7 p.2, myL2 p.94, myL3 p.20) scored ~0.50 in a k=10 search. → Q12, F3a (F0).
+3. *Left the tool again:* tried to read BookSim's `router.hpp` on disk (not course material); the attempt was stopped. → T3 (`get_page`, `list_files`), T5 (study folder).
+4. *Speed:* answers felt fast; a search is ~0.1 s (index load ~45 ms + query embed + search), the rest is the model writing.
+
+**Observations:**
