@@ -175,3 +175,11 @@ kanske 25 sekunder istället? Tror att overhead tillslut kommer minska och att �
 - Meaning for the plan: OCR (F3a) should add text to roughly half of the 344 thin pages (~130–200 pages); seeing the page (F2) matters for most of them. The two jobs overlap: a typical thin slide is "text + figure".
 
 **Observations:**
+
+## E2 — Eval set v3 and baseline-v3 (2026-12-03, run on commit 16118df)
+**Setup:** v2 frozen as `DAT575.v2.jsonl` (`62f0d2`). v3 (`44b916`) = v2 + q51–q55, figure questions from the F0+ "yes" pages, written/kept by the user; 1 of 5 to test (M36 rule, seed 575); existing questions and splits unchanged. 55 questions: 40 dev / 15 test. System = current defaults (Q1 prefix 1, S1 batch 32, Q12-A).
+
+**Numbers (dev, 37 scored):** r@1 0.38 · r@3 0.59 · **r@5 0.73** · r@10 0.76 · **MRR 0.52**. Figure questions (n = 9): r@5 0.33, MRR 0.29; 3 of the 4 new dev figure questions miss the top 10 (q52, q54, q55).
+The same system scored r@5 0.79 / MRR 0.55 on v2: the drop is the harder set, not a change in the system. From now on compare against this row.
+
+**Observations:**
