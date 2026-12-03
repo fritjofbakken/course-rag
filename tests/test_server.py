@@ -7,6 +7,7 @@ from course_rag import server
 from course_rag.chunk import Chunk
 from course_rag.embed import FakeEmbedder
 from course_rag.index import save_index
+from course_rag.search import Hit
 
 
 @pytest.fixture
@@ -36,7 +37,15 @@ def test_tool_is_listed_with_description_and_schema(mcp):
 def test_search_returns_cited_hits(mcp):
     text = call(mcp, {"query": "page 2", "course": "A", "k": 2}).content[0].text
     assert text.count("<course_text>") == 2      # k hits, each fenced as data
-    assert "f.pdf | p." in text                   # file and page for the citation
+    assert "f.pdf · PDF page 2" in text           # T1: says explicitly that it is the PDF page
+    assert "cite as: (f.pdf, p.2)" in text        # T1: a citation Claude can copy as is
+
+
+def test_code_hits_are_cited_by_line_range():
+    hit = Hit(score=0.5, id="A:run.cfg:L1-30", course="A", file="Labs/run.cfg", text="k = 8;",
+                     page=None, line_start=1, line_end=30)
+    text = server.format_hits([hit])
+    assert "Labs/run.cfg · lines 1-30" in text and "cite as: (Labs/run.cfg, lines 1-30)" in text
 
 
 def test_unknown_course_is_rejected(mcp):

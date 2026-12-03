@@ -21,11 +21,18 @@ log = logging.getLogger("course_rag.server")  # the SDK's logging writes to stde
 
 
 def format_hits(hits) -> str:
-    """Hits as plain text for Claude. Course text is fenced so it reads as data, not instructions."""
+    """Hits as plain text for Claude. Course text is fenced so it reads as data, not instructions.
+
+    T1: the location says "PDF page N" explicitly and each hit ends its header with a ready-made
+    `cite as:` line, because in 0.10 Claude cited slide numbers printed inside the text (D18)."""
     blocks = []
     for rank, h in enumerate(hits, start=1):
-        where = f"p.{h.page}" if h.page is not None else f"lines {h.line_start}-{h.line_end}"
-        blocks.append(f"[{rank}] score {h.score:.3f} | {h.course} | {h.file} | {where}\n"
+        if h.page is not None:
+            where, cite = f"PDF page {h.page}", f"({h.file}, p.{h.page})"
+        else:
+            where, cite = f"lines {h.line_start}-{h.line_end}", f"({h.file}, lines {h.line_start}-{h.line_end})"
+        blocks.append(f"[{rank}] {h.course} · {h.file} · {where} · score {h.score:.3f}\n"
+                      f"cite as: {cite}\n"
                       f"<course_text>\n{h.text}\n</course_text>")
     return "\n\n".join(blocks) or "No hits."
 

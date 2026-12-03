@@ -36,6 +36,8 @@ well enough to explain them in a job interview, and to learn how to use AI tools
 - Graded labs (study use): explain and give hints first; write a full solution only if I explicitly
   ask, and remind me that AI use must be declared.
 - MCP SDK: check the README of the installed version for imports; don't copy old FastMCP examples.
+- Never commit (or push). I always commit myself. When a step is done, tell me which files changed
+  and suggest a commit message; I run `git add` / `git commit`.
 
 ## Commands (planned, not all exist yet)
 - `uv run pytest`
