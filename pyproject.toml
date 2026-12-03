@@ -11,6 +11,7 @@ dependencies = [
     "mcp>=2.3.0,<3",
     "ollama>=0.6.3",
     "pypdf>=7.2.0",
+    "pypdfium2>=5.15.2",
     "python-docx>=1.2.0",
     "python-pptx>=1.0.2",
 ]
@@ -32,6 +33,5 @@ inspect = [
 ]
 ocr = [
     "ocrmac>=1.0.1 ; sys_platform == 'darwin'",
-    "pypdfium2>=5.15.2",
     "rapidocr-onnxruntime>=1.4.4",
 ]

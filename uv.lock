@@ -238,6 +238,7 @@ dependencies = [
     { name = "mcp" },
     { name = "ollama" },
     { name = "pypdf" },
+    { name = "pypdfium2" },
     { name = "python-docx" },
     { name = "python-pptx" },
 ]
@@ -252,7 +253,6 @@ inspect = [
 ]
 ocr = [
     { name = "ocrmac", marker = "sys_platform == 'darwin'" },
-    { name = "pypdfium2" },
     { name = "rapidocr-onnxruntime" },
 ]
 
@@ -261,6 +261,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0,<3" },
     { name = "ollama", specifier = ">=0.6.3" },
     { name = "pypdf", specifier = ">=7.2.0" },
+    { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "python-docx", specifier = ">=1.2.0" },
     { name = "python-pptx", specifier = ">=1.0.2" },
 ]
@@ -273,7 +274,6 @@ inspect = [
 ]
 ocr = [
     { name = "ocrmac", marker = "sys_platform == 'darwin'", specifier = ">=1.0.1" },
-    { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "rapidocr-onnxruntime", specifier = ">=1.4.4" },
 ]
 
