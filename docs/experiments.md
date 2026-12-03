@@ -111,3 +111,25 @@ Decision M37: keep prefix 1 as the default (zero cost); re-check after Q12/Q9 an
 - The baseline overstates quality: with 25–40 eval questions (figures, Canvas pages, code) the baseline numbers will drop.
 - Ingest 36 s → ~10–20 s (S1 batching), partly offset by more chunks from Q2.
 - Query ~78 ms → ~40 ms without a reranker, but ~200–500 ms with one: v1 will likely be *slower* per query.
+## S1 — Batch embeddings (code a62e0aa, default 32 in 7b1af72)
+**My prediction:**
+Vet att det kommer gå snabbare! Minskad overhead så det kommer aboslut gå lite snabbare, kanske 20%?
+kanske 25 sekunder istället? Tror att overhead tillslut kommer minska och att öka från 32 till 64 kanske inte blir värt det. Vill parallelisera detta sen dock! Eval siffrorna borde dock fortfarande vara samma, dock så blir det lite mer "bruskänsligt" kanske med tanke på att vi batchar och inte är lite "fine grain"? Padding kanske hjälper?
+
+**Numbers (Claude):** one ingest per batch size, same zip, prefix 1 for queries.
+
+| batch | embed s | ms/chunk | vs batch 1 |
+|---|---|---|---|
+| 1 | 35.9 | 51 | 1.00× |
+| 2 | 30.5 | 43 | 1.18× |
+| 8 | 28.3 | 40 | 1.27× |
+| **32** | **27.6** | **39** | **1.30×** |
+| 64 | 27.9 | 40 | 1.29× |
+
+- Run-to-run noise ±2 s (batch 1 today 35.9 s vs 33.4 s for the baseline run), so 8 / 32 / 64 are equal within noise. A re-run with the default 32 gave 28.6 s.
+- Batching removed ~12 ms/chunk of per-call overhead (~23 % of embed time). The remaining ~39 ms/chunk is model compute, which batching does not remove: embedding is compute-bound (Amdahl's law).
+- S1d, same vectors? batch 32 vs 64: 626/703 bit-identical, the rest differ by at most 1 − cos = 5e-7; batch 32 vs batch 1 (20 chunks): at most 2e-7 (floating-point rounding). Eval unchanged: dev r@5 0.79, MRR 0.54, as Q1 generic.
+- Prediction vs outcome: "~20 %, ~25 s" → 21 % vs the baseline run, 27.6 s; "64 not worth it over 32" → correct. Padding does not help: it is wasted work when short and long texts share a batch.
+- Decision M38: default batch size 32.
+
+**Observations:**
