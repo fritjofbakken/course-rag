@@ -16,6 +16,24 @@ import ollama
 
 DEFAULT_MODEL = "qwen3-embedding:0.6b"
 
+# Q1: qwen3-embedding is trained with an instruction in front of the QUERY only (documents stay raw,
+# so no re-ingest is needed). Format from the Qwen3-Embedding model card: "Instruct: {task}\nQuery:{q}".
+# 0 = no instruction (iteration 0). Each version is a run-log tag (config.prefix_version): never edit
+# a task text once it has been measured; add a new version instead.
+QUERY_TASKS = {
+    0: None,
+    1: "Given a web search query, retrieve relevant passages that answer the query",  # the model card's default
+    2: "Given a student's question about their university course, retrieve the lecture slide, "
+       "lab instruction, exam or code file that answers it",  # our own, domain-specific
+}
+DEFAULT_PREFIX_VERSION = 0  # changed only after Q1 is measured
+
+
+def query_text(query: str, prefix_version: int = DEFAULT_PREFIX_VERSION) -> str:
+    """The text that is actually embedded for a search query."""
+    task = QUERY_TASKS[prefix_version]
+    return query if task is None else f"Instruct: {task}\nQuery:{query}"
+
 
 class Embedder(Protocol):
     name: str  # stored in the index so vectors from different models are never mixed
@@ -25,8 +43,9 @@ class Embedder(Protocol):
 
 
 class OllamaEmbedder:
-    def __init__(self, model: str = DEFAULT_MODEL) -> None:
+    def __init__(self, model: str = DEFAULT_MODEL, prefix_version: int = DEFAULT_PREFIX_VERSION) -> None:
         self.name = model
+        self.prefix_version = prefix_version  # only affects queries, so not part of `name`
         self._check_ready()
 
     def _check_ready(self) -> None:
@@ -45,8 +64,7 @@ class OllamaEmbedder:
         return [self._embed_one(text) for text in texts]
 
     def embed_query(self, text: str) -> list[float]:
-        # ITER-0: no query prefix; the query is embedded like a document. Prefix added in Q1.
-        return self._embed_one(text)
+        return self._embed_one(query_text(text, self.prefix_version))  # Q1: instruction, if any
 
     def _embed_one(self, text: str) -> list[float]:
         return ollama.embed(model=self.name, input=text)["embeddings"][0]

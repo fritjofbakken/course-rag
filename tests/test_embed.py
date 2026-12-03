@@ -3,7 +3,7 @@ import math
 import ollama
 import pytest
 
-from course_rag.embed import FakeEmbedder, OllamaEmbedder
+from course_rag.embed import QUERY_TASKS, FakeEmbedder, OllamaEmbedder, query_text
 
 
 def test_fake_embedder_is_deterministic_unit_length():
@@ -52,3 +52,12 @@ def test_iter0_makes_one_ollama_call_per_chunk(monkeypatch):
 
     assert len(vectors) == 3
     assert calls == ["a", "b", "c"]  # ITER-0: one call each; S1 changes this to batches
+
+
+def test_query_text_version_0_is_the_raw_query():
+    assert query_text("what is a torus?", 0) == "what is a torus?"  # iteration 0 unchanged
+
+
+def test_query_text_adds_the_qwen3_instruction_format():
+    text = query_text("what is a torus?", 1)
+    assert text == f"Instruct: {QUERY_TASKS[1]}\nQuery:what is a torus?"  # model-card format, no space

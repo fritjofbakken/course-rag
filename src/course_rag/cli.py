@@ -16,7 +16,7 @@ from pathlib import Path
 from course_rag.chunk import MAX_CHARS, make_chunks
 from course_rag.config import courses_dir, eval_set_path, index_path, results_path, runs_dir
 from course_rag.evals import evaluate, load_eval_set, summarize
-from course_rag.embed import OllamaEmbedder
+from course_rag.embed import DEFAULT_PREFIX_VERSION, QUERY_TASKS, OllamaEmbedder
 from course_rag.index import load_index, save_index
 from course_rag.report import eval_table, ingest_table, load_runs, render, times_table
 from course_rag.runlog import append_record, make_record
@@ -61,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     evaluate_cmd.add_argument("--split", choices=("dev", "test", "all"), default="dev",
                               help="Which questions: dev (default, tune on these), test (rarely), or all")
     evaluate_cmd.add_argument("--note", help="Short public note stored in the run record (no course text)")
+    evaluate_cmd.add_argument("--prefix", type=int, choices=sorted(QUERY_TASKS), default=DEFAULT_PREFIX_VERSION,
+                              help="Query instruction version (Q1): 0 = none; see QUERY_TASKS in embed.py")
 
     report_cmd = commands.add_parser("report", help="Show logged runs compared with the baseline.")
     report_cmd.add_argument("--markdown", action="store_true", help="Print a Markdown table (for the README)")
@@ -92,7 +94,7 @@ def run_eval(args: argparse.Namespace) -> None:
     questions = load_eval_set(path, None if args.split == "all" else args.split)
     index = load_index(index_path())
     try:
-        embedder = OllamaEmbedder(index["model"])  # same model as the index
+        embedder = OllamaEmbedder(index["model"], prefix_version=args.prefix)  # same model as the index
     except RuntimeError as e:
         sys.exit(f"error: {e}")
 
@@ -122,7 +124,7 @@ def run_eval(args: argparse.Namespace) -> None:
                   f"     expected {wanted}\n     got      {', '.join(r['top_hits'][:3])}")
 
     # Public log: numbers only. Private details (question text, top hits) in ~/.course-rag/runs/.
-    config = {"model": index["model"], "chunking": "page", "max_chars": MAX_CHARS, "prefix_version": 0,
+    config = {"model": index["model"], "chunking": "page", "max_chars": MAX_CHARS, "prefix_version": args.prefix,
               "store": "json", "search": "python-loop", "k_max": 10}
     record = make_record("eval", args.course, config, summary, args.iteration, args.label)
     # split is part of the eval set's identity: the report only compares runs on the same questions.
