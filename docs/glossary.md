@@ -609,3 +609,67 @@ Template:
 **Used in:** M28 — one slide image costs ~1 000–1 500 tokens vs ~100–200 for a text chunk; measured as context size (§0.3).
 **Effect:** –
 **Related:** agentic RAG, chunking
+
+## E1 — eval set v2
+
+### Pooling / relevance judgement
+**Definition (my words):**
+**Used in:** E1 — extra correct pages for q03/q04 judged from the top hits of earlier runs.
+**Effect:** –
+**Related:** golden set, evaluation bias
+
+### Dev/test split
+**Definition (my words):**
+**Used in:** E1 (M36) — 32 dev / 13 test questions, stratified by source, seed 575; tune on dev, run test rarely.
+**Effect:** –
+**Related:** overfitting, test-set contamination
+
+### Test-set contamination / overfitting to the eval
+**Definition (my words):**
+**Used in:** E1 — why the test questions are run rarely.
+**Effect:** –
+**Related:** dev/test split
+
+### Stratified metrics (per source / per style)
+**Definition (my words):**
+**Used in:** E1 — `by_source`, `by_style` in `course-rag eval`; e.g. multi_hop r@5 0.00, exact_term 0.83.
+**Effect:** –
+**Related:** recall@k, MRR
+
+### Multi-hop question (match all vs any)
+**Definition (my words):**
+**Used in:** E1 — q24, q30, q36, q37, q39; baseline-v2 dev: all r@5 0.00, any r@5 1.00.
+**Effect:** –
+**Related:** recall@k
+
+### Abstention
+**Definition (my words):**
+**Used in:** E1 — `none` questions (answer not in the material) are left out of recall; measured later in T4.
+**Effect:** –
+**Related:** grounding, hallucination
+
+## F0 — figure audit
+
+### Data quality audit
+**Definition (my words):**
+**Used in:** F0 — `scripts/audit_pages.py`: 239 of 687 PDF pages (35 %) near-empty.
+**Effect:** –
+**Related:** garbage in, garbage out
+
+### Text layer
+**Definition (my words):**
+**Used in:** F0 — myL6 "Output Queue States": even the table is pixels, so pypdf sees only the title.
+**Effect:** –
+**Related:** OCR, extraction
+
+### Near-empty page / threshold
+**Definition (my words):**
+**Used in:** F0 — < 50 chars left after removing the repeated footer; the threshold is the open part of D17.
+**Effect:** –
+**Related:** boilerplate, false positive
+
+### False positive / false negative
+**Definition (my words):**
+**Used in:** F0 — a text page wrongly flagged as a figure / a figure page the audit misses (e.g. because the footer survived).
+**Effect:** –
+**Related:** threshold, precision, recall
