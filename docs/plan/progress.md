@@ -3,6 +3,16 @@
 New entries go at the top: date, task, commit, result, "next session starts with …".
 Below them: the log and the iteration-0 steps imported verbatim from PLAN.md (2026-12-03), in their original order.
 
+## 2026-12-04 — F2 done
+- Task: F2 part 2: final `search_notes` / `get_page_image` descriptions (written by Claude at the user's
+  request) and the hand-scored scenario test (protocol private: `~/.course-rag/scenarios/F2.md`).
+- Commit: F2 commit 2026-12-04 (user commits; on top of 517a573).
+- Result: figure prompts with the image fetched 3/4 (target 4/4), unneeded images 0, same page twice 0,
+  unasked images 0, answers correct 6/6 (checked against the slides). The miss (P1) was tool selection:
+  no search at all for a course calculation that names no course → moved to T5 (PLAN §4, user decision).
+  Also restored F0+/E2/F2 sections in experiments.md after a VS Code overwrite.
+- Next session starts with: F3a (OCR on thin pages; prediction first). T5 is next and small (also fixes P1).
+
 ## 2026-12-03 — plan split
 - Task: restructure PLAN.md into PLAN.md + docs/plan/ (docs only, text moved verbatim).
 - Next session starts with: F2 (user writes the two tool descriptions, then the scenario test).

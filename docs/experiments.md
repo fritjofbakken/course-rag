@@ -157,7 +157,21 @@ kanske 25 sekunder istället? Tror att overhead tillslut kommer minska och att �
 3. *Left the tool again:* tried to read BookSim's `router.hpp` on disk (not course material); the attempt was stopped. → T3 (`get_page`, `list_files`), T5 (study folder).
 4. *Speed:* answers felt fast; a search is ~0.1 s (index load ~45 ms + query embed + search), the rest is the model writing.
 
-**Observations:**
+**Observations:** Imponerad att den hittade allt! Lite "wonky" ibland och fattade inte alla frågor, eller var man ska leta.
+
+## Q12 - Boiler plate removal
+Eftersom det är typ 90 tecken värt i just denna krusen, tror jag att det späder ut ganska mycket. Jag tror det kommer bli bättre kvalitet, mindre semantic dilution, alltså bättre MRR med minskar dilution OCH recall!
+Hur ändras dev r@5 (0.79) och MRR (0.54)? Jag tror kanske det blir 0.81, 0.58.
+Flyttar sig q04 (rank 4 med Q1)? hmm kanske ingen tanke om det.
+Kan något bli sämre? Tänk på sidor som bara har titel och sidfot: vad blir kvar att embedda? Hmm jag tror inte det kan bli sämre sålänge inte man råkar ta bort något man inte ska ta bort! Jag tror att detta endast är positiv förbättring eftersom datan blir bättre, samt mindre text att gå igenom sen!
+
+### Efter tester:
+Det blev märkbart mycket sämre!!! det var för boilerplaten på vissa sidan gjorde nytta genom att "diluta" saker som inte var användbara på tomma sidor, men nu när de inte dilutionen fanns på figursidor så blev många sidor helt tomma med med tilarna kvar som ofta innehåller keywords som missvissar resultaten.
+
+## OCR pilot
+Hur stor andel av de nästan tomma sidorna tror du får användbar text? jag tror typ 30% många är endast figurer dock så alla blir inte användbara utan får bara massa siffror typ med någon underliggande ritning man inte kan tolka utan en VLM.
+Vilken motor blir bäst, och hur mycket snabbare är den? apples OCR är nog optimerad så den är nog bäst.
+Vad händer med figurfrågornas r@5 (0.40)? De blir bättre!!
 
 ## F0+ — Hand-labelled sample of thin pages (2026-12-03, `scripts/sample_pages.py`)
 **Setup:** population = 344 thin PDF pages (< 100 chars left after boilerplate removal, the M41 rule that OCR will use). Random sample of 30 (seed 575, list in `~/.course-rag/inspect/f0plus/sample.json`), each rendered at 1024 px. Labelled by the user: *valuable text* = text in the image that is missing from the extracted text and would help answer a question; *needs image* noted separately.
@@ -201,5 +215,31 @@ The same system scored r@5 0.79 / MRR 0.55 on v2: the drop is the harder set, no
 2. *The flag alone is not enough:* once Claude chose general knowledge over a flagged hit. The description needs a rule like "if a hit marked `figure: likely` may hold the answer, look at it before answering from general knowledge" (the user writes it).
 3. *The user does not see the image* returned by the tool: it goes to the model only. When asked, Claude showed it with its own file-sharing tool (SendUserFile) using the PNGs Claude Code saved, but it **called get_page_image twice more first** (myL4 p.68/69 fetched twice in total), which it did not report.
 4. *Self-reported token costs are estimates, not measurements* (≈ width × height / 750 ≈ 1 050 per image, by its own formula), and one claim ("0 extra to show them") was wrong because of the repeated calls. Images stay in the context for the rest of the session, so each later turn carries them (a reason to start a new session per topic).
+
+**Observations:**
+
+## F2 — scenario test with the final descriptions (2026-12-04)
+**Change:** final descriptions: `search_notes` explains `figure: likely` and says "look at it with get_page_image before answering from general knowledge"; `get_page_image` says when (not) to use it, never the same page twice, and the show rule (offer; show only when asked or for "how does X look"). Written by Claude at the user's request.
+
+**Setup:** protocol in `~/.course-rag/scenarios/F2.md` (private): 4 figure prompts (q55, q47, q49, q22) + 2 text prompts (q09, q02), pasted verbatim, plus "show the image" after q47. Deviation: all prompts in **one** session without `/clear`, so earlier images stayed in the context. No prediction recorded.
+
+| Prompt | Type | Searches | Images (pages) | Expected page | Result |
+|---|---|---|---|---|---|
+| P1 q55 | figure | **0** | 0 | myL9 p.20 | ❌ answered from general knowledge without searching; not cited. Numbers right (method matches) |
+| P2 q47 | figure | 1 | myL6 p.39 | myL6 p.39 | ✅ formula read from the image, cited |
+| P2b "show the image" | show rule | 0 | 0 | | ✅ showed the slide without fetching it again |
+| P3 q49 | figure | 2 | myL6 p.45, myL1 p.20 | myL6 p.45 | ✅ values read from the charts, marked "read from the graph"; second image added evidence |
+| P4 q22 | figure | 4 | myL7 p.67 | myL7 p.67 | ✅ chart read; some principles labelled general knowledge; Lab 3 rule kept (hints, no choice made for the user) |
+| P5 q09 | text | 1 | 0 | myL8 p.18 | ✅ no image, cited p.18 |
+| P6 q02 | text | 2 | 0 | myL4 p.60 | ✅ no image; cited p.59 (next page) and others, not p.60 |
+
+**Numbers (F2 metric):** tool used on **3/4** figure prompts (target 4/4) · unneeded images **0** (target ≤ 1) · same page twice: 0 · unasked image shown: 0 · 10 searches, 4 images in total. Correctness by hand (user's screenshots of the 4 pages vs the answers): P2–P4 ✅: formula and k = 8 values match the plotted curve (0.66 / 0.88 / 0.96); 40 % latency, 20 % throughput, ~10 vs ~17 ns and saturation ~0.33 vs ~0.28 match the chart; allocator saturation points (wavefront ~0.98, LOA ~0.69, PIM ~0.65, LOA ≈ wavefront up to ~0.6) match the chart. P5–P6 ✅ (checked against myL8 p.18 and myL1 p.56: flits 2–6 resent, Ack/Tx/Tail pointers; credit = token for a free slot, consumed on send, generated when the buffer frees). **Correct answers: 6/6** (P1 right but uncited).
+
+**Decision (user, 2026-12-04):** F2 done; the P1 miss (no search for a course calculation that names no course) moves to **T5**: the study folder's `CLAUDE.md` says "questions here are about my courses: search the course material first"; then re-run P1 a few times. At the end the user asked to see all 4 images; Claude showed them with the question each belonged to.
+
+**Findings:**
+1. *The image rules work once Claude searches:* every figure prompt that searched also fetched the right page, and text prompts fetched none. Yesterday's two problems (ignored flag, repeated fetch to show) did not recur.
+2. *The miss is tool selection, not images:* P1 is a calculation that names no course or lecture, so Claude did not see it as a course question and never called `search_notes` (yesterday it searched for the same prompt: the behaviour is not deterministic). The fix belongs in "when to search" (the description or the study folder, T5), not in `get_page_image`.
+3. *Token use (Claude's own read of the session log, an estimate):* ≈ 1.77 M raw tokens over 20 model calls, almost all cache reads; ~76 % instructions and tool definitions re-read every step, ~12.5 % course material (hits + images). Per-call overhead dominates, not the images.
 
 **Observations:**

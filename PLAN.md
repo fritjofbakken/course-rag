@@ -84,8 +84,8 @@ Evidence = commit(s) + eval/report row or scenario log. Full specs of later task
 | F0+ | Labelled sample of 30 thin pages | done | 16118df; 18/30 valuable text, 25/30 need image |
 | E2 | Eval set v3 (+ q51–q55) + baseline-v3 | done | bd51182; eval set `44b916`, dev r@5 0.73, MRR 0.52 |
 | F1 | Page rendering + cache (`pages.py`) | done | 0b6f7fd; 12–29 ms cold, < 0.1 ms cached |
-| F2 | `get_page_image` + `figure: likely`; user writes descriptions; scenario test (merged with T4 and the §5 answer spot check) | **now** | 517a573 (part 1: image reaches the model) |
-| F3a | OCR on thin pages; includes Q12-A re-measured on top of OCR (merged) | next | |
+| F2 | `get_page_image` + `figure: likely`; user writes descriptions; scenario test (merged with T4 and the §5 answer spot check) | done | 517a573 (part 1) + F2 commit 2026-12-04 (final descriptions); scenario test in experiments.md "F2 — scenario test": figure 3/4 (P1 miss → T5), 0 unneeded images, 6/6 correct; 96 tests green |
+| F3a | OCR on thin pages; includes Q12-A re-measured on top of OCR (merged) | **now** | |
 | T5 | Safe study folder setup | next | |
 | T3 | `get_page`, `list_files`; includes the tool part of Q5 (merged) | later | |
 | Q9 | Hybrid search BM25 + RRF, also over OCR text | later | |
@@ -139,6 +139,9 @@ Merged into F3a: Q12-A re-measured on top of OCR (footer removed when page text 
 
 - **T5 safe setup:** run study sessions from a dedicated folder, not `~` (optionally a
   `.claude/settings.json` that allows only `search_notes`); document it in the README.
+  Added 2026-12-04 (user, from the F2 scenario test): the folder's `CLAUDE.md` says "questions here are
+  about my courses: search the course material first", because a course calculation that names no
+  course was answered without searching (P1). Metric: re-run P1 3×, searches every time.
 
 ---
 
