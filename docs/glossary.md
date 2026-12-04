@@ -691,3 +691,23 @@ Template:
 **Used in:** F0 — a text page wrongly flagged as a figure / a figure page the audit misses (e.g. because the footer survived).
 **Effect:** –
 **Related:** threshold, precision, recall
+
+## F3a — OCR on thin pages
+
+### Document enrichment (index-time augmentation)
+**Definition (my words):**
+**Used in:** F3a (planned) — OCR text is appended to a thin page's text before embedding, so the page can be found by words that only exist in the image.
+**Effect:** –
+**Related:** OCR, embedding, ingestion
+
+### Text normalization
+**Definition (my words):**
+**Used in:** F3a (planned) — `normalize()` must ignore spaces/punctuation so "DAT575-Lecture6" (rapidocr) still matches the footer "DAT575 Lecture 6".
+**Effect:** –
+**Related:** boilerplate, OCR
+
+### Strategy pattern (swappable engine behind an interface)
+**Definition (my words):**
+**Used in:** F3a (planned, M39) — `OcrEngine` with ocrmac as default and rapidocr as fallback; the rest of the pipeline does not care which one runs.
+**Effect:** –
+**Related:** interface / data contract, extractor registry

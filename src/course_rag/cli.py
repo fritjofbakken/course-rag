@@ -24,6 +24,7 @@ from course_rag.runlog import append_record, make_record
 from course_rag.search import Hit, search
 from course_rag.extract import TextUnit, extract_course
 from course_rag.ingest import format_report, ingest_zip
+from course_rag.ocr import add_ocr_text, default_engine
 
 
 def format_extract_report(units: list[TextUnit]) -> str:
@@ -54,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--boilerplate", type=int, choices=(0, 1), default=1,
                         help="1 = remove repeated footers/headers from the EMBEDDED text (Q12); "
                              "the stored text is unchanged. Default 1 (Q12-A, M40)")
+    ingest.add_argument("--ocr", type=int, choices=(0, 1), default=0,
+                        help="1 = OCR thin PDF pages and add the text to the EMBEDDED text (F3a). "
+                             "Needs the `ocr` dependency group; cached per page")
 
     find = commands.add_parser("search", help="Search the indexed course material.")
     find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
@@ -182,6 +186,16 @@ def run_ingest(args: argparse.Namespace) -> None:
     texts = [c.text for c in chunks]
     if args.boilerplate:  # Q12: embed the cleaned text, store and show the original (citations unchanged)
         texts = clean_by_file([c.file for c in chunks], texts)
+    engine = default_engine() if args.ocr else None
+    if args.ocr and engine is None:
+        print("warning: --ocr 1 but no OCR engine installed (uv sync --group ocr): continuing without OCR",
+              file=sys.stderr)
+    n_ocr = 0
+    if engine:  # F3a: thin pages get the text that is only in the image
+        texts, n_ocr = add_ocr_text(args.course, chunks, texts, engine)
+        print(f"OCR ({engine.name}): text added to {n_ocr} thin pages in {time.perf_counter() - t3:.2f} s",
+              file=sys.stderr)
+    t_ocr = time.perf_counter()
     vectors = embedder.embed_documents(texts)
     t4 = time.perf_counter()
     size = save_index(index_path(), args.course, chunks, vectors, embedder.name)
@@ -202,12 +216,13 @@ def run_ingest(args: argparse.Namespace) -> None:
     # Run log (§0.4): the settings the iterations will change, and what we measured. Numbers only.
     pages = [u for u in units if u.page is not None]
     config = {"model": embedder.name, "chunking": "page", "max_chars": MAX_CHARS,
-              "batch_size": args.batch, "boilerplate": args.boilerplate, "store": "json"}
+              "batch_size": args.batch, "boilerplate": args.boilerplate, "store": "json",
+              "ocr": engine.name if engine else 0}
     metrics = {
         "files": len({u.file for u in units}), "pdf_pages": len(pages),
         "empty_pages": sum(1 for u in pages if not u.text), "chunks": len(chunks), "chunks_cut": n_cut,
         "unzip_s": round(t1 - t0, 3), "extract_s": round(t2 - t1, 3), "chunk_s": round(t3 - t2, 3),
-        "embed_s": round(t4 - t3, 3), "store_s": round(t5 - t4, 3), "total_s": round(t5 - t0, 3),
+        "ocr_pages": n_ocr, "ocr_s": round(t_ocr - t3, 3), "embed_s": round(t4 - t_ocr, 3), "store_s": round(t5 - t4, 3), "total_s": round(t5 - t0, 3),
         "index_mb": round(size / 1e6, 2), "peak_mem_mb": peak_memory_mb(),
     }
     record = make_record("ingest", args.course, config, metrics, args.iteration, args.label)
