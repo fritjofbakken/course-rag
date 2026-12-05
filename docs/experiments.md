@@ -269,9 +269,9 @@ The same system scored r@5 0.79 / MRR 0.55 on v2: the drop is the harder set, no
 **Observations:**
 
 ### F3A, OCR
+
 Figure r@5: från 0.33 till vad? Varför? Tror att det kommer bli stor skillnad. Typ 0.50 eftersom vi nu kan läsa text ordentligt!
 Total r@5 / MRR: upp, ner eller oförändrat? Tänk på Q12: kan ny OCR-text (siffror, axeletiketter) dra upp fel sidor? Den kommer endast gynna tror jag!
-Ingest-tid: hur många sekunder tillkommer första gången (cold) och andra gången (cached)? Ungefär 344 tunna sidor ska OCR:as. Det borde bli kanske 10 sekunder extra? 
+Ingest-tid: hur många sekunder tillkommer första gången (cold) och andra gången (cached)? Ungefär 344 tunna sidor ska OCR:as. Det borde bli kanske 10 sekunder extra?
 
-
-q19 OCR
+recall5 gick från 0.33 till 0.89 eftesrom nu kan vi äntligen FAKTISKT läsa bilder.
