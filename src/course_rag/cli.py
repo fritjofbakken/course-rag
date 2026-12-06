@@ -52,12 +52,14 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--label", help='Variant within the experiment, e.g. "batch=64" (a tag only)')
     ingest.add_argument("--batch", type=int, default=DEFAULT_BATCH_SIZE,
                         help=f"Chunks per Ollama call (S1; default {DEFAULT_BATCH_SIZE})")
-    ingest.add_argument("--boilerplate", type=int, choices=(0, 1), default=1,
+    ingest.add_argument("--boilerplate", type=int, choices=(0, 1, 2), default=1,
                         help="1 = remove repeated footers/headers from the EMBEDDED text (Q12); "
-                             "the stored text is unchanged. Default 1 (Q12-A, M40)")
-    ingest.add_argument("--ocr", type=int, choices=(0, 1), default=0,
+                             "the stored text is unchanged. Default 1 (Q12-A, M40). "
+                             "2 = the same, but AFTER OCR text is added, so footers inside the OCR text "
+                             "are removed too (F3a, M39 rule 4)")
+    ingest.add_argument("--ocr", type=int, choices=(0, 1), default=1,
                         help="1 = OCR thin PDF pages and add the text to the EMBEDDED text (F3a). "
-                             "Needs the `ocr` dependency group; cached per page")
+                             "Needs the `ocr` dependency group; cached per page. Default 1 (M43)")
 
     find = commands.add_parser("search", help="Search the indexed course material.")
     find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
@@ -184,8 +186,9 @@ def run_ingest(args: argparse.Namespace) -> None:
     chunks = make_chunks(units)
     t3 = time.perf_counter()
     texts = [c.text for c in chunks]
-    if args.boilerplate:  # Q12: embed the cleaned text, store and show the original (citations unchanged)
-        texts = clean_by_file([c.file for c in chunks], texts)
+    files = [c.file for c in chunks]
+    if args.boilerplate == 1:  # Q12: embed the cleaned text, store and show the original (citations unchanged)
+        texts = clean_by_file(files, texts)
     engine = default_engine() if args.ocr else None
     if args.ocr and engine is None:
         print("warning: --ocr 1 but no OCR engine installed (uv sync --group ocr): continuing without OCR",
@@ -195,6 +198,8 @@ def run_ingest(args: argparse.Namespace) -> None:
         texts, n_ocr = add_ocr_text(args.course, chunks, texts, engine)
         print(f"OCR ({engine.name}): text added to {n_ocr} thin pages in {time.perf_counter() - t3:.2f} s",
               file=sys.stderr)
+    if args.boilerplate == 2:  # M39 rule 4: clean page text + OCR text together; < 100 chars left keeps all
+        texts = clean_by_file(files, texts)
     t_ocr = time.perf_counter()
     vectors = embedder.embed_documents(texts)
     t4 = time.perf_counter()
