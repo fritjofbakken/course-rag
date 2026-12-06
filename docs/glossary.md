@@ -723,3 +723,27 @@ Template:
 **Used in:** T5 — `~/study/CLAUDE.md` is loaded into the context at session start, like part of the system prompt.
 **Effect:** P1 searched 0/1 → 3/3
 **Related:** system prompt, tool description, tool selection
+
+### BM25
+**Definition (my words):**
+**Used in:** Q9 — keyword ranking over page text + OCR text, next to vector search.
+**Effect:** –
+**Related:** sparse retrieval, TF-IDF, hybrid search
+
+### Sparse vs dense retrieval
+**Definition (my words):**
+**Used in:** Q9 — BM25 (sparse: exact words) and qwen3 embeddings (dense: meaning).
+**Effect:** –
+**Related:** BM25, embedding, hybrid search
+
+### Reciprocal Rank Fusion (RRF)
+**Definition (my words):**
+**Used in:** Q9 — merges the BM25 list and the vector list by rank, not by score.
+**Effect:** –
+**Related:** hybrid search, MRR, multi-query retrieval
+
+### Hybrid search
+**Definition (my words):**
+**Used in:** Q9 — BM25 + vector search merged with RRF.
+**Effect:** –
+**Related:** BM25, sparse vs dense retrieval, RRF

@@ -88,7 +88,7 @@ Evidence = commit(s) + eval/report row or scenario log. Full specs of later task
 | F3a | OCR on thin pages; includes Q12-A re-measured on top of OCR (merged) | done | 29f41e7, 2705d57, a14b5af, c16aed0 (+ OCR-description commit 2026-12-06); eval `44b916` dev r@5 0.73 → 0.84, MRR 0.52 → 0.57, figure r@5 0.33 → 0.89 (M43); boilerplate 2 rejected (r@5 0.81); hand check q19/q50/q47 (progress.md 2026-12-06): image fetched 1/1 where the answer was missing from the text, q19 relied on OCR bit values without the image; 100 tests green |
 | T5 | Safe study folder setup | done | `~/study/CLAUDE.md` (outside repo) + README "Study sessions" (T5 commit 2026-12-06); P1 searched 3/3 (experiments.md T5); no `settings.json` allowlist (user decision) |
 | T3 | `get_page`, `list_files`; includes the tool part of Q5 (merged) | later | |
-| Q9 | Hybrid search BM25 + RRF, also over OCR text | later | |
+| Q9 | Hybrid search BM25 + RRF, also over OCR text | now | |
 | Q10 | Cross-encoder reranking (runtime D20) | later | |
 | S6 | Load the index once in the server; `list_changed` | later | |
 | S2 | NumPy vectorized search (right after S6) | later | |
