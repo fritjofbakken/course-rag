@@ -42,6 +42,20 @@ uv tool install "git+https://github.com/fritjofbakken/course-rag.git@v0.1.0"
 
 The `v0.1.0` tag does not exist yet.
 
+## Study sessions
+
+Run Claude Code from a dedicated folder (for example `~/study`), not from your home folder or this repo.
+Put a `CLAUDE.md` there so every question is treated as a course question:
+
+```markdown
+Questions here are about my courses, even when they do not name a course.
+Search the course material with `search_notes` first, before answering from general knowledge.
+```
+
+Without it, Claude sometimes answered a course calculation from general knowledge without searching;
+with it, it searched 3/3 times (`docs/experiments.md`, T5). Register the MCP server at user scope
+(`claude mcp add -s user …`) so it is available in that folder.
+
 ## License
 
 MIT (license file to be added).

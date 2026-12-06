@@ -711,3 +711,15 @@ Template:
 **Used in:** F3a (planned, M39) — `OcrEngine` with ocrmac as default and rapidocr as fallback; the rest of the pipeline does not care which one runs.
 **Effect:** –
 **Related:** interface / data contract, extractor registry
+
+### Tool selection
+**Definition (my words):**
+**Used in:** F2/T5 — P1 was answered without calling `search_notes`; the study folder's `CLAUDE.md` fixed it (3/3 searched).
+**Effect:** P1 searched 0/1 → 3/3
+**Related:** tool description, agentic RAG, context engineering
+
+### Context engineering
+**Definition (my words):**
+**Used in:** T5 — `~/study/CLAUDE.md` is loaded into the context at session start, like part of the system prompt.
+**Effect:** P1 searched 0/1 → 3/3
+**Related:** system prompt, tool description, tool selection

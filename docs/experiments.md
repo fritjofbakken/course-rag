@@ -275,3 +275,24 @@ Total r@5 / MRR: upp, ner eller oförändrat? Tänk på Q12: kan ny OCR-text (si
 Ingest-tid: hur många sekunder tillkommer första gången (cold) och andra gången (cached)? Ungefär 344 tunna sidor ska OCR:as. Det borde bli kanske 10 sekunder extra?
 
 recall5 gick från 0.33 till 0.89 eftesrom nu kan vi äntligen FAKTISKT läsa bilder.
+
+## T5 — study folder `CLAUDE.md` (2026-12-06)
+
+**Change (one):** `~/study/CLAUDE.md` (outside the repo) with two lines: questions here are about my courses even when
+they name no course; call `search_notes` first, before general knowledge. No `settings.json` allowlist (user decision:
+measure the `CLAUDE.md` alone first). `course-notes` is registered at user scope, so it is available in `~/study`.
+
+**Measurement:** F2 prompt P1 ("Three flows want 0.15, 0.5 and 0.5 of a 0.75 channel…", names no course), 3 fresh
+headless sessions (`claude -p` from `~/study`, only `search_notes` / `get_page_image` allowed).
+
+| Run | `search_notes` before answer | Query | Answer | Cited |
+|---|---|---|---|---|
+| 1 | ✅ (1 call) | max-min fairness allocation of channel bandwidth among flows | 0.15 / 0.3 / 0.3 ✅ | myL9 p.19, p.20, p.21 |
+| 2 | ✅ (1 call) | max-min fairness bandwidth allocation flows channel | 0.15 / 0.3 / 0.3 ✅ | myL9 p.19, p.20 + exam Jan 2025 p.6 |
+| 3 | ✅ (1 call) | max-min fairness allocation of channel bandwidth among flows | 0.15 / 0.3 / 0.3 ✅ | myL9 p.19, p.20, p.21 |
+
+**Result:** searched **3/3** (before: 0/1 in F2, and q19 in the F3a hand check also skipped search). No image fetched;
+the OCR/text of p.20 was enough for this calculation.
+
+**Caveat:** headless `-p` runs, not interactive sessions; n = 3, so "always" is not proven. Retrieval numbers unchanged
+(no code change).

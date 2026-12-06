@@ -3,6 +3,15 @@
 New entries go at the top: date, task, commit, result, "next session starts with …".
 Below them: the log and the iteration-0 steps imported verbatim from PLAN.md (2026-12-03), in their original order.
 
+## 2026-12-06 — T5 done (study folder)
+- Task: T5. `~/study/CLAUDE.md` (outside the repo): questions there are course questions; call `search_notes` first.
+  No `settings.json` allowlist (user decision: one change at a time). README section "Study sessions".
+- Commit: T5 commit 2026-12-06 (user commits).
+- Result: P1 re-run 3× in fresh headless sessions from `~/study`: searched 3/3, answers correct (0.15/0.3/0.3), cited
+  myL9 p.20. Fixes the P1 miss from F2 and the q19 no-search in the F3a hand check. Caveat: `-p` runs, n = 3.
+- Next session starts with: no task is "now" or "next" in PLAN §2; the user picks the next task (candidates: Q9 hybrid
+  search, S6+S2, T3; or start P2 exam period).
+
 ## 2026-12-06 — F3a done (hand check)
 - Task: F3a, last part: user's OCR sentence in the `search_notes` description (server.py, after the
   `figure: likely` paragraph: use OCR text to judge the figure, fetch the image before relying on numbers,
