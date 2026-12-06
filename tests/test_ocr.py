@@ -1,7 +1,7 @@
 import pypdfium2 as pdfium
 
 from course_rag.chunk import Chunk
-from course_rag.ocr import add_ocr_text, ocr_page
+from course_rag.ocr import add_ocr_text, cached_ocr_text, ocr_page
 
 
 class FakeOcr:
@@ -50,3 +50,11 @@ def test_only_thin_pdf_pages_get_ocr_text(tmp_path, monkeypatch):
     assert out[0] == texts[0] and out[3] == texts[3]
     assert out[1] == f"{texts[1]}\n\ntext 1 (1440 px)"
     assert engine.calls == 1  # b and c point at the same page here, so the second comes from the cache
+
+
+def test_cached_ocr_text_reads_the_cache_and_never_runs_an_engine(tmp_path, monkeypatch):
+    make_pdf(tmp_path, monkeypatch)
+    assert cached_ocr_text("A", "L1.pdf", 1) is None  # never OCR'd (e.g. ingest --ocr 0)
+    ocr_page("A", "L1.pdf", 1, FakeOcr())
+    assert cached_ocr_text("A", "L1.pdf", 1) == "text 1 (1440 px)"
+    assert cached_ocr_text("A", "gone.pdf", 1) is None  # PDF missing: no crash

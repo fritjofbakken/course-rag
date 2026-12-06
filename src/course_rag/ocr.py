@@ -12,6 +12,7 @@ Same idea as pages.py: keyed by file content, so an unchanged PDF is never OCR'd
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from typing import Protocol
 
 import pypdfium2 as pdfium
@@ -77,10 +78,24 @@ def add_ocr_text(course: str, chunks: list[Chunk], texts: list[str], engine: Ocr
     return out, n
 
 
+def _cache_dir(course: str, file: str) -> Path:
+    return data_dir() / "ocr" / course / file_sha256(courses_dir() / course / file)[:16]
+
+
+def cached_ocr_text(course: str, file: str, page: int) -> str | None:
+    """OCR text of a page from the cache, for DISPLAY (M41); never runs an engine.
+    None if the page was never OCR'd (e.g. ingest ran with --ocr 0) or the PDF is gone."""
+    try:
+        found = sorted(_cache_dir(course, file).glob(f"p{page}-*.txt"))
+    except OSError:
+        return None
+    return (found[0].read_text().strip() or None) if found else None
+
+
 def ocr_page(course: str, file: str, page: int, engine: OcrEngine) -> str:
     """The OCR text of one PDF page (1-based). Runs the engine only the first time (then cached)."""
     pdf_path = courses_dir() / course / file
-    out = data_dir() / "ocr" / course / file_sha256(pdf_path)[:16] / f"p{page}-{engine.name}.txt"
+    out = _cache_dir(course, file) / f"p{page}-{engine.name}.txt"
     if not out.exists():
         image = pdfium.PdfDocument(pdf_path)[page - 1].render(scale=OCR_SCALE).to_pil()
         out.parent.mkdir(parents=True, exist_ok=True)

@@ -17,6 +17,7 @@ from course_rag.boilerplate import MIN_REMAINING, find_boilerplate, strip_boiler
 from course_rag.config import index_path
 from course_rag.embed import OllamaEmbedder
 from course_rag.index import load_index
+from course_rag.ocr import cached_ocr_text
 from course_rag.pages import PageNotFound, find_page, render_page
 from course_rag.search import search
 
@@ -36,7 +37,10 @@ def thin_pages(index: dict, hits) -> set[str]:
     return thin
 
 
-def format_hits(hits, thin: frozenset[str] = frozenset()) -> str:
+OCR_LABEL = "[OCR text, may contain errors]"
+
+
+def format_hits(hits, thin: frozenset[str] = frozenset(), ocr: dict[str, str] | None = None) -> str:
     """Hits as plain text for Claude. Course text is fenced so it reads as data, not instructions.
 
     T1: the location says "PDF page N" explicitly and each hit ends its header with a ready-made
@@ -49,9 +53,11 @@ def format_hits(hits, thin: frozenset[str] = frozenset()) -> str:
         else:
             where, cite = f"lines {h.line_start}-{h.line_end}", f"({h.file}, lines {h.line_start}-{h.line_end})"
         flag = " · figure: likely" if h.id in thin else ""
+        # F3a (M41): the text read from the page image, labelled because OCR can misread
+        extra = f"\n{OCR_LABEL}\n{ocr[h.id]}" if ocr and h.id in ocr else ""
         blocks.append(f"[{rank}] {h.course} · {h.file} · {where} · score {h.score:.3f}{flag}\n"
                       f"cite as: {cite}\n"
-                      f"<course_text>\n{h.text}\n</course_text>")
+                      f"<course_text>\n{h.text}{extra}\n</course_text>")
     return "\n\n".join(blocks) or "No hits."
 
 
@@ -121,7 +127,10 @@ def create_server() -> MCPServer:
             raise ToolError(str(e)) from e
         hits = search(index, embedder.embed_query(query), k=k, course=course)
         log.info("search_notes course=%s k=%d -> %d hits", course, k, len(hits))
-        return format_hits(hits, frozenset(thin_pages(index, hits)))
+        thin = frozenset(thin_pages(index, hits))
+        ocr = {h.id: text for h in hits if h.id in thin
+               and (text := cached_ocr_text(h.course, h.file, h.page)) is not None}
+        return format_hits(hits, thin, ocr)
 
     def get_page_image(
         course: Annotated[Course, Field(description="Course code, as in the search hit.")],

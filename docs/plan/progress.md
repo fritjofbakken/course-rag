@@ -3,6 +3,20 @@
 New entries go at the top: date, task, commit, result, "next session starts with …".
 Below them: the log and the iteration-0 steps imported verbatim from PLAN.md (2026-12-03), in their original order.
 
+## 2026-12-06 — F3a mostly done (OCR on thin pages)
+- Task: F3a. `ocr.py` (`OcrEngine`, ocrmac/rapidocr, cache per page under the PDF's SHA-256), `ingest --ocr`
+  (default 1, M43), OCR text shown on `figure: likely` hits as `[OCR text, may contain errors]` (M41),
+  `ocr` in uv default-groups.
+- Commits: 29f41e7, 2705d57, a14b5af, + display commit 2026-12-06 (user commits).
+- Result: dev r@5 0.73 → 0.84, MRR 0.52 → 0.57, figure r@5 0.33 → 0.89; OCR cold 52 s, cached 0.1 s, embed +8 s.
+  Cost: q19 1 → 9 (figure pages p.18–19 outrank p.17). `--boilerplate 2` (clean after OCR) rejected: r@5 0.81,
+  short OCR pages became magnets as in Q12. Eval row 18 (2026-12-04) invalid: ran on the old index.
+  New backlog item Q14 (animation pages, audit first). `normalize()` change not needed so far (ocrmac reads
+  footers correctly); revisit with rapidocr.
+- Next session starts with: F3a hand check (restart MCP server; q19, q50 + one more figure question: is the OCR
+  text used, cited right, image fetched when needed?) after the user adds one line on the OCR block to the
+  `search_notes` description. Then F3a done → T5.
+
 ## 2026-12-04 — F2 done
 - Task: F2 part 2: final `search_notes` / `get_page_image` descriptions (written by Claude at the user's
   request) and the hand-scored scenario test (protocol private: `~/.course-rag/scenarios/F2.md`).

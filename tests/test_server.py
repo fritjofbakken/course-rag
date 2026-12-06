@@ -79,3 +79,11 @@ def test_unknown_course_is_rejected(mcp):
 def test_k_out_of_range_is_rejected(mcp):
     with pytest.raises(ToolError):
         call(mcp, {"query": "x", "k": 50})
+
+
+def test_ocr_text_is_shown_labelled_inside_the_fence():
+    hit = Hit(score=0.5, id="A:f.pdf:p2", course="A", file="f.pdf", text="Matrix Arbiter",
+              page=2, line_start=None, line_end=None)
+    text = server.format_hits([hit], frozenset({hit.id}), {hit.id: "Request 0\nGrant 0"})
+    assert "Matrix Arbiter\n[OCR text, may contain errors]\nRequest 0\nGrant 0\n</course_text>" in text
+    assert "[OCR text" not in server.format_hits([hit], frozenset({hit.id}))  # no OCR text: no label
