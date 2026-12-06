@@ -3,6 +3,22 @@
 New entries go at the top: date, task, commit, result, "next session starts with …".
 Below them: the log and the iteration-0 steps imported verbatim from PLAN.md (2026-12-03), in their original order.
 
+## 2026-12-06 — F3a done (hand check)
+- Task: F3a, last part: user's OCR sentence in the `search_notes` description (server.py, after the
+  `figure: likely` paragraph: use OCR text to judge the figure, fetch the image before relying on numbers,
+  formulas or arrows) + hand check in a fresh session (q19, q50, q47).
+- Commit: c16aed0 (handoff) + OCR-description commit 2026-12-06 (user commits). 100 tests green.
+- Result: q47 (formula only in the image): `get_page_image` called before giving the formula, correct.
+  q50: PDF page 36 cited (not printed slide 39), definition read from OCR, no image needed, correct.
+  q19: correct rule, cited p.20–24 (animation steps with the same rule, not p.17; cf. Q14), but bit values
+  taken from OCR without fetching the image (disclosed as "unchecked"): partial instruction following.
+  q19 was first answered from general knowledge without any search, until the user added "according to
+  dat575": P1 again → T5.
+- Lesson: a description is a prompt, not code; the model fetches the image when it sees a gap, not when
+  readable OCR text may hide errors. New backlog item Q15 (name `get_page_image` in the OCR sentence,
+  repeated runs; or deterministic auto-attach).
+- Next session starts with: T5 (safe study folder setup; also fixes P1).
+
 ## 2026-12-06 — F3a mostly done (OCR on thin pages)
 - Task: F3a. `ocr.py` (`OcrEngine`, ocrmac/rapidocr, cache per page under the PDF's SHA-256), `ingest --ocr`
   (default 1, M43), OCR text shown on `figure: likely` hits as `[OCR text, may contain errors]` (M41),
