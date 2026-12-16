@@ -21,7 +21,7 @@ from course_rag.embed import DEFAULT_BATCH_SIZE, DEFAULT_PREFIX_VERSION, QUERY_T
 from course_rag.index import load_index, save_index
 from course_rag.report import eval_table, ingest_table, load_runs, render, times_table
 from course_rag.runlog import append_record, make_record
-from course_rag.search import Hit, search
+from course_rag.search import Hit, hybrid_search, search
 from course_rag.extract import TextUnit, extract_course
 from course_rag.ingest import format_report, ingest_zip
 from course_rag.ocr import add_ocr_text, default_engine
@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     find.add_argument("query", help='The question, in quotes, e.g. "What causes deadlock?"')
     find.add_argument("--course", help="Only search this course, e.g. DAT575")
     find.add_argument("-k", type=int, default=5, help="Number of hits (default 5)")
+    find.add_argument("--hybrid", type=int, choices=(0, 1), default=0,
+                        help="1 = hybrid search: vector + BM25 (page text + OCR), fused with RRF (Q9)")
 
     evaluate_cmd = commands.add_parser("eval", help="Measure retrieval quality on the eval set.")
     evaluate_cmd.add_argument("course", help="Course code, e.g. DAT575 (uses ~/.course-rag/evals/<COURSE>.jsonl)")
@@ -75,6 +77,10 @@ def main(argv: list[str] | None = None) -> int:
     evaluate_cmd.add_argument("--note", help="Short public note stored in the run record (no course text)")
     evaluate_cmd.add_argument("--prefix", type=int, choices=sorted(QUERY_TASKS), default=DEFAULT_PREFIX_VERSION,
                               help="Query instruction version (Q1): 0 = none; see QUERY_TASKS in embed.py")
+    evaluate_cmd.add_argument("--bm25-weight", type=float, default=1.0,
+                              help="Weight of the BM25 list in RRF (Q9c); the vector list has weight 1")
+    evaluate_cmd.add_argument("--hybrid", type=int, choices=(0, 1), default=0,
+                        help="1 = hybrid search: vector + BM25 (page text + OCR), fused with RRF (Q9)")
 
     report_cmd = commands.add_parser("report", help="Show logged runs compared with the baseline.")
     report_cmd.add_argument("--markdown", action="store_true", help="Print a Markdown table (for the README)")
@@ -110,7 +116,7 @@ def run_eval(args: argparse.Namespace) -> None:
     except RuntimeError as e:
         sys.exit(f"error: {e}")
 
-    results = evaluate(index, embedder, questions)
+    results = evaluate(index, embedder, questions, hybrid=bool(args.hybrid), bm25_weight=args.bm25_weight)
     summary = summarize(results)
 
     not_scored = ", ".join(f"{s} {n}" for s, n in summary["n_not_scored"].items())
@@ -137,7 +143,7 @@ def run_eval(args: argparse.Namespace) -> None:
 
     # Public log: numbers only. Private details (question text, top hits) in ~/.course-rag/runs/.
     config = {"model": index["model"], "chunking": "page", "max_chars": MAX_CHARS, "prefix_version": args.prefix,
-              "store": "json", "search": "python-loop", "k_max": 10}
+              "store": "json", "search": f"hybrid-rrf w={args.bm25_weight}" if args.hybrid else "python-loop", "k_max": 10}
     record = make_record("eval", args.course, config, summary, args.iteration, args.label)
     # split is part of the eval set's identity: the report only compares runs on the same questions.
     record["eval_set"] = {"n": len(questions), "split": args.split,
@@ -265,7 +271,10 @@ def run_search(args: argparse.Namespace) -> None:
     t2 = time.perf_counter()
     query_vector = embedder.embed_query(args.query)
     t3 = time.perf_counter()
-    hits = search(index, query_vector, k=args.k, course=args.course)
+    if args.hybrid:  # Q9
+        hits = hybrid_search(index, query_vector, args.query, k=args.k, course=args.course)
+    else:
+        hits = search(index, query_vector, k=args.k, course=args.course)
     t4 = time.perf_counter()
 
     for rank, hit in enumerate(hits, start=1):

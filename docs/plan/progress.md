@@ -3,6 +3,15 @@
 New entries go at the top: date, task, commit, result, "next session starts with …".
 Below them: the log and the iteration-0 steps imported verbatim from PLAN.md (2026-12-03), in their original order.
 
+## 2026-12-06 — Q9 done (rejected as default, M44)
+- Task: Q9 hybrid search. `bm25.py` (own BM25), `rrf` + `hybrid_search` in search.py, `--hybrid` / `--bm25-weight`
+  on `search` and `eval`. Default off; MCP server unchanged. 110 tests green.
+- Commit: Q9 commit 2026-12-06 (user commits).
+- Result: dev r@5 vector 0.84 / hybrid 0.68 → 0.73 after a tokenizer fix (å/ä/ö were split into junk tokens) →
+  best 0.81 at BM25 weight 0.5; exact_term 0.83 → 1.00 at weight 1.0. Error analysis in experiments.md "Q9".
+  Index on disk had been the rejected `--boilerplate 2` variant: re-ingested with defaults.
+- Next session starts with: user picks the next task (CV coming up).
+
 ## 2026-12-06 — T5 done (study folder)
 - Task: T5. `~/study/CLAUDE.md` (outside the repo): questions there are course questions; call `search_notes` first.
   No `settings.json` allowlist (user decision: one change at a time). README section "Study sessions".

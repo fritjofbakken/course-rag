@@ -296,3 +296,8 @@ the OCR/text of p.20 was enough for this calculation.
 
 **Caveat:** headless `-p` runs, not interactive sessions; n = 3, so "always" is not proven. Retrieval numbers unchanged
 (no code change).
+
+
+## Q9 Hybrid search.
+Detta ska alltså plocka fram de mest relevanta keywordsen i ens search, vilket gör att searchen inte bara söker på searchen utan också de nya framplockade keywordsen, vilket ännu skarpare targettar vilka texten vi vill åt. Jag tror detta ökar r5 och mrr lite ändå! Framförallt på långa searches och på "vaga" frågor utan så många keywords. tror r5 kanske blir 87 och MRR till 0.62.
+

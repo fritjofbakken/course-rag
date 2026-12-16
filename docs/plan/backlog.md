@@ -242,3 +242,37 @@ sources, never from an LLM guessing.
 - **Concepts:** iCalendar (ICS), RRULE / recurring events, timezone handling (DST), deduplication,
   sync / polling, idempotency, scheduling (cron, launchd), push notifications, structured vs
   unstructured data, tool design, proactive agents, heuristic scoring.
+
+### Ingest via UI and app tools (after v1)
+
+Source: `MCP-ideer.md` (2026-12-16, written while building the study app; the K numbers come from
+there, K1–K11 from that README). Nothing here is built now.
+
+**Candidates for P3 (still need the user's OK to move into the task table):**
+- **S4** incremental re-ingest with SHA-256 (see the Speed track); `remove` when a file is replaced.
+- **Source type per chunk (K16):** `doc_type` = lecture / book / lab / exam, set at ingest; citations
+  read "book p. 213" and `search_notes` can filter on it. Measure r@5 and MRR on dev before/after
+  adding a large book (it can crowd lectures out of the top 5).
+- **Reload the course list after ingest (K5):** read courses from the index on each call (or
+  `reload_index()`), so a new course shows without restarting the Claude app.
+- K13 (`list_files`) and K14 (`get_page_text`) are the same as **T3**.
+
+**After v1:**
+- **`add_material(course, path, doc_type)` / `ingest_status(job_id)` / `remove_file(course, file)`**
+  (replaces K1). The UI sends a *path* on the Mac, not the file content (content would go via the
+  platform/cloud, max 16 MiB). The RAG copies to an inbox, checks SHA-256, skips duplicates, chunks,
+  embeds and sets the source type. Runs as a **background job** that answers at once with a job id
+  (a long stdio call would time out). The new index replaces the old one **atomically** (write a
+  temp file, then rename), so a crash never leaves a half-written index. Write tools are not marked
+  read-only, so the Claude app asks for confirmation.
+- **K3** `list_exercises(course)` · **K4** `exam_weights(course)` over all exams ·
+  **K7** `get_priorities(course)` by rules, not an LLM (= G4) · **K8** `save_flashcards` with a source
+  per card · **K9** `log_attempt` / `get_weak_spots` · **K10** week and lecture as metadata at ingest ·
+  **K11** `get_calendar(course)` from Canvas iCal (= G) · **K12** `get_exam(course, file)`: a structured
+  exam (questions, sub-tasks, answer text, page) extracted once at ingest.
+- **K15** `save_state` / `load_state`, or a study log as a sqlite file next to the index (the app's
+  localStorage stays on one machine only) · **K17** `slide_to_page(course, lecture, slide)` ·
+  **K18** `list_courses()` with file count and last ingest · **K20** `verify_citation(course, file,
+  page, quote)`: is the quote on that page (groundedness).
+- *Terms:* background job, job id, atomic write, idempotency, source type / metadata filtering,
+  groundedness.

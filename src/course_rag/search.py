@@ -9,7 +9,14 @@ Vectorized with NumPy + argpartition in S2; in C with OpenMP / NEON in Track C.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
+from course_rag.bm25 import BM25
+from course_rag.ocr import cached_ocr_text
+
+RRF_K = 60  # the standard constant: damps the gap between rank 1 and rank 2
+CANDIDATES = 50  # how deep each list goes into the fusion
 
 
 @dataclass
@@ -49,3 +56,35 @@ def search(index: dict, query_vector: list[float], k: int = 5, course: str | Non
         Hit(score=score, **{key: value for key, value in chunk.items() if key != "vector"})
         for score, chunk in scored[:k]
     ]
+
+
+def rrf(rankings: list[list[str]], weights: list[float] | None = None, k_rrf: int = RRF_K) -> list[tuple[str, float]]:
+    """Reciprocal Rank Fusion: each list gives weight/(k_rrf + rank); summed per id, best first.
+    Uses only ranks, so a cosine (0.6) and a BM25 score (12.3) never have to be compared.
+    Weights (Q9c): a list we trust less (BM25) counts less; default all 1."""
+    weights = weights or [1.0] * len(rankings)
+    fused: dict[str, float] = {}
+    for ranking, weight in zip(rankings, weights):
+        for rank, id_ in enumerate(ranking, start=1):
+            fused[id_] = fused.get(id_, 0.0) + weight / (k_rrf + rank)
+    return sorted(fused.items(), key=lambda pair: pair[1], reverse=True)
+
+
+def hybrid_search(index: dict, query_vector: list[float], query: str, k: int = 5, course: str | None = None,
+                  ocr_text: Callable[[str, str, int], str | None] = cached_ocr_text,
+                  bm25_weight: float = 1.0) -> list[Hit]:
+    """Q9: dense (vector) + sparse (BM25 over page text + OCR text) top-50 lists, fused with RRF.
+    Hit.score is then the RRF score (about 0.01-0.03), not a cosine."""
+    dense = search(index, query_vector, k=CANDIDATES, course=course)
+    # ITER-0 style: BM25 is rebuilt on every call (~700 pages); built once at start-up in S6.
+    chunks = [c for c in index["chunks"] if course is None or c["course"] == course]
+    docs = [c["text"] + " " + ((c["page"] and ocr_text(c["course"], c["file"], c["page"])) or "")
+            for c in chunks]
+    sparse = [chunks[i]["id"] for i in BM25(docs).rank(query, k=CANDIDATES)]
+
+    by_id = {h.id: h for h in dense}
+    for c in chunks:  # BM25-only hits are not in `dense`: make Hits for them too
+        if c["id"] not in by_id:
+            by_id[c["id"]] = Hit(score=0.0, **{key: v for key, v in c.items() if key != "vector"})
+    fused = rrf([[h.id for h in dense], sparse], weights=[1.0, bm25_weight])
+    return [replace(by_id[id_], score=score) for id_, score in fused[:k]]

@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from course_rag.embed import Embedder
-from course_rag.search import Hit, search
+from course_rag.search import Hit, hybrid_search, search
 
 KS = (1, 3, 5, 10)
 CONTEXT_K = 5  # what search_notes will hand to Claude (0.9): the context it costs
@@ -72,13 +72,18 @@ def p95(values: list[float]) -> float:
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
 
 
-def evaluate(index: dict, embedder: Embedder, questions: list[dict], k_max: int = 10) -> list[dict]:
+def evaluate(index: dict, embedder: Embedder, questions: list[dict], k_max: int = 10,
+             hybrid: bool = False, bm25_weight: float = 1.0) -> list[dict]:
     """Run every question through the real search; one result per question."""
     embedder.embed_query("warm up")  # the first call may load the model: never time a cold start
     results = []
     for q in questions:
         t0 = time.perf_counter()
-        hits = search(index, embedder.embed_query(q["question"]), k=k_max, course=q["course"])
+        qv = embedder.embed_query(q["question"])
+        if hybrid:  # Q9: vector + BM25 fused with RRF
+            hits = hybrid_search(index, qv, q["question"], k=k_max, course=q["course"], bm25_weight=bm25_weight)
+        else:
+            hits = search(index, qv, k=k_max, course=q["course"])
         query_ms = (time.perf_counter() - t0) * 1000  # embed query + search (index already loaded)
         rank_any = first_correct_rank(hits, q["expected"])
         match_all = q.get("match") == "all"
