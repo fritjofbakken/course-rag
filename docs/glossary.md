@@ -747,3 +747,15 @@ Template:
 **Used in:** Q9 — BM25 + vector search merged with RRF.
 **Effect:** –
 **Related:** BM25, sparse vs dense retrieval, RRF
+
+### Layout-based structure extraction
+**Definition (my words):**
+**Used in:** scripts/book_exercises.py — chapters from the printed table of contents and "C.N Title." lines, because the PDF outline only covers ch. 6 and 8.
+**Effect:** –
+**Related:** document outline (bookmarks), running header, page offset
+
+### Unicode normalization (NFKC)
+**Definition (my words):**
+**Used in:** scripts/book_exercises.py — "ﬂ" (one ligature character) becomes "fl", so "Butterfly" is searchable.
+**Effect:** –
+**Related:** ligature, text extraction
