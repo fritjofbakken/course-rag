@@ -72,8 +72,25 @@ def test_get_page_image_rejects_a_missing_page(mcp):
 
 
 def test_unknown_course_is_rejected(mcp):
-    with pytest.raises(ToolError, match="A"):    # the error names the valid course
+    with pytest.raises(ToolError, match="No course 'B' in the index. Available: A"):
         call(mcp, {"query": "x", "course": "B"})
+    with pytest.raises(ToolError, match="No course 'B' in the index. Available: A"):
+        asyncio.run(mcp.call_tool("get_page_image", {"course": "B", "file": "f.pdf", "page": 1}))
+
+
+def test_course_is_a_plain_string_in_the_schema(mcp):
+    """A1: no enum of course codes in the tool schema, so the server names no course."""
+    for tool in asyncio.run(mcp.list_tools()):
+        if "course" in tool.input_schema["properties"]:
+            assert "enum" not in str(tool.input_schema["properties"]["course"])
+
+
+def test_course_ingested_after_start_is_found_without_restart(mcp, tmp_path):
+    fake = FakeEmbedder()
+    chunk = Chunk(id="B:g.pdf:p1", course="B", file="g.pdf", text="new course", page=1, line_start=None, line_end=None)
+    save_index(tmp_path / "index" / "index.json", "B", [chunk], fake.embed_documents([chunk.text]), fake.name)
+    text = call(mcp, {"query": "new course", "course": "B", "k": 1}).content[0].text
+    assert "B · g.pdf · PDF page 1" in text
 
 
 def test_k_out_of_range_is_rejected(mcp):
@@ -87,3 +104,142 @@ def test_ocr_text_is_shown_labelled_inside_the_fence():
     text = server.format_hits([hit], frozenset({hit.id}), {hit.id: "Request 0\nGrant 0"})
     assert "Matrix Arbiter\n[OCR text, may contain errors]\nRequest 0\nGrant 0\n</course_text>" in text
     assert "[OCR text" not in server.format_hits([hit], frozenset({hit.id}))  # no OCR text: no label
+
+
+def test_list_courses_returns_counts_as_json(mcp, tmp_path):
+    import json
+    fake = FakeEmbedder()
+    chunks = [Chunk(id="B:g.pdf:p1", course="B", file="g.pdf", text="x", page=1, line_start=None, line_end=None),
+              Chunk(id="B:run.cfg:L1-30", course="B", file="run.cfg", text="k = 8;", page=None, line_start=1, line_end=30)]
+    save_index(tmp_path / "index" / "index.json", "B", chunks, fake.embed_documents([c.text for c in chunks]), fake.name)
+    result = asyncio.run(mcp.call_tool("list_courses", {}))
+    expected = {"courses": [
+        {"course": "A", "files": 1, "pages": 3, "chunks": 3},
+        {"course": "B", "files": 2, "pages": 1, "chunks": 2},  # a code file has chunks but no pages
+    ]}
+    assert len(result.content) == 1 and json.loads(result.content[0].text) == expected  # what the app reads
+    assert asyncio.run(mcp.list_tools())[2].annotations.read_only_hint is True
+
+
+# --- A6/A7: add_material + ingest_status (synthetic files in a temporary home folder) ---
+
+@pytest.fixture
+def home(mcp, tmp_path, monkeypatch):
+    """HOME points at a temp folder (only paths inside it may be added); run log and OCR stay out."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("COURSE_RAG_RESULTS", str(tmp_path / "results.jsonl"))
+    monkeypatch.setattr("course_rag.ocr.default_engine", lambda: None)
+    return home
+
+
+def tool_json(mcp, name, args):
+    import json
+    return json.loads(asyncio.run(mcp.call_tool(name, args)).content[0].text)
+
+
+def add_and_wait(mcp, course, path) -> dict:
+    import time
+    job_id = tool_json(mcp, "add_material", {"course": course, "path": str(path)})["job_id"]
+    for _ in range(200):
+        status = tool_json(mcp, "ingest_status", {"job_id": job_id})
+        if status["state"] != "running":
+            return status
+        time.sleep(0.02)
+    raise AssertionError("job did not finish")
+
+
+def course_chunks(tmp_path, course):
+    import json
+    index = json.loads((tmp_path / "index" / "index.json").read_text())
+    return [c for c in index["chunks"] if c["course"] == course]
+
+
+def test_add_material_creates_a_course_that_is_found_without_restart(mcp, home, tmp_path):
+    (home / "lec.md").write_text("Credit-based flow control counts free buffers.\n")
+    status = add_and_wait(mcp, "NEW", home / "lec.md")
+    assert status["state"] == "done" and status["added"] == ["lec.md"] and status["error"] is None
+    assert status["pages_done"] == status["pages_total"] > 0
+    assert "NEW" in [c["course"] for c in tool_json(mcp, "list_courses", {})["courses"]]
+    assert "NEW · lec.md" in call(mcp, {"query": "flow control", "course": "NEW", "k": 1}).content[0].text
+    assert '"label": "add_material"' in (tmp_path / "results.jsonl").read_text()  # ingest row logged
+
+
+def test_adding_keeps_existing_files_and_other_courses(mcp, home, tmp_path):
+    before_a = course_chunks(tmp_path, "A")
+    (home / "a.md").write_text("first file\n")
+    add_and_wait(mcp, "C", home / "a.md")
+    folder = home / "week2"
+    folder.mkdir()
+    (folder / "b.md").write_text("second file\n")
+    (folder / "talk.mp4").write_bytes(b"\0")
+    status = add_and_wait(mcp, "C", folder)
+    assert status["added"] == ["week2/b.md"]
+    assert {"file": "*.mp4 (1 files)", "reason": "unsupported file type"} in status["skipped"]
+    assert {c["file"] for c in course_chunks(tmp_path, "C")} == {"a.md", "week2/b.md"}  # a.md still there
+    assert course_chunks(tmp_path, "A") == before_a  # another course is untouched
+
+
+def test_duplicate_is_skipped_and_a_name_clash_never_overwrites(mcp, home, tmp_path):
+    (home / "a.md").write_text("same content\n")
+    add_and_wait(mcp, "C", home / "a.md")
+    (home / "copy").mkdir()
+    (home / "copy" / "other.md").write_text("same content\n")
+    status = add_and_wait(mcp, "C", home / "copy" / "other.md")
+    assert status["added"] == [] and status["skipped"][0]["reason"] == "already in the course (same SHA-256)"
+    (home / "new").mkdir()
+    (home / "new" / "a.md").write_text("different content\n")
+    status = add_and_wait(mcp, "C", home / "new" / "a.md")
+    assert status["added"] == [] and "not overwritten" in status["skipped"][0]["reason"]
+    assert (tmp_path / "courses" / "C" / "a.md").read_text() == "same content\n"
+
+
+def test_add_from_zip_refuses_zip_slip(mcp, home, tmp_path):
+    import zipfile
+    with zipfile.ZipFile(home / "export.zip", "w") as zf:
+        zf.writestr("files/ok.md", "fine\n")
+        zf.writestr("../evil.md", "escape\n")
+    status = add_and_wait(mcp, "Z", home / "export.zip")
+    assert status["added"] == ["ok.md"]  # the common folder "files/" is stripped, as in ingest
+    assert {"file": "../evil.md", "reason": "unsafe path in zip (refused)"} in status["skipped"]
+    assert not list(tmp_path.rglob("evil.md"))
+
+
+def test_add_material_rejects_bad_input_at_once(mcp, home, tmp_path):
+    (home / "tool.exe").write_bytes(b"\0")
+    with pytest.raises(ToolError, match="Unsupported file type .exe"):
+        tool_json(mcp, "add_material", {"course": "C", "path": str(home / "tool.exe")})
+    outside = tmp_path / "outside.md"
+    outside.write_text("x\n")
+    with pytest.raises(ToolError, match="inside your home folder"):
+        tool_json(mcp, "add_material", {"course": "C", "path": str(outside)})
+    (home / "link.md").symlink_to(outside)  # a symlink is followed, so it cannot sneak out of home
+    with pytest.raises(ToolError, match="inside your home folder"):
+        tool_json(mcp, "add_material", {"course": "C", "path": str(home / "link.md")})
+    with pytest.raises(ToolError, match="Invalid course code"):
+        tool_json(mcp, "add_material", {"course": "../C", "path": str(home)})
+    with pytest.raises(ToolError, match="Invalid course code"):
+        tool_json(mcp, "add_material", {"course": "X" * 41, "path": str(home)})
+    with pytest.raises(ToolError, match="No job"):
+        tool_json(mcp, "ingest_status", {"job_id": "nope"})
+
+
+def test_interrupted_index_write_leaves_the_old_index_intact(mcp, home, tmp_path, monkeypatch):
+    index_file = tmp_path / "index" / "index.json"
+    before = index_file.read_bytes()
+    def crash(src, dst):
+        raise OSError("disk full")  # the process dies between writing the temp file and the swap
+    monkeypatch.setattr("course_rag.index.os.replace", crash)
+    (home / "a.md").write_text("new course\n")
+    status = add_and_wait(mcp, "C", home / "a.md")
+    assert status["state"] == "failed" and "disk full" in status["error"]
+    assert index_file.read_bytes() == before                  # old index untouched
+    assert not (tmp_path / "index" / "index.json.tmp").exists()  # no temp file left behind
+    assert "f.pdf" in call(mcp, {"query": "page 1", "course": "A", "k": 1}).content[0].text  # search still works
+
+
+def test_writing_tool_is_not_marked_read_only(mcp):
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    assert tools["add_material"].annotations.read_only_hint is False
+    assert tools["ingest_status"].annotations.read_only_hint is True

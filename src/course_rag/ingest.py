@@ -27,7 +27,7 @@ JUNK_DIRS = {"__MACOSX"}
 JUNK_FILES = {".DS_Store"}
 
 # The course code becomes a folder name, so allow only safe characters.
-COURSE_CODE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+COURSE_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 COPY_BUFFER = 1024 * 1024  # 1 MiB
 
@@ -80,14 +80,19 @@ def common_dir_prefix(names: list[str]) -> tuple[str, ...]:
     return tuple(prefix)
 
 
+def check_course_code(course: str) -> None:
+    if not COURSE_CODE_RE.match(course):
+        raise ValueError(f"Invalid course code {course!r}: use 1-40 letters, digits, '-' or '_'.")
+
+
 def ingest_zip(zip_path: Path, course: str, courses_root: Path) -> IngestReport:
     """Extract the supported files of one course zip into courses_root/<course>/.
 
     Re-running replaces the course folder completely, so files that disappeared
-    from a newer zip do not linger on disk.
+    from a newer zip do not linger on disk. (add_material in material.py adds
+    instead: it reuses extract_supported() but never removes existing files.)
     """
-    if not COURSE_CODE_RE.match(course):
-        raise ValueError(f"Invalid course code {course!r}: use letters, digits, '-' or '_'.")
+    check_course_code(course)
 
     final_dir = courses_root / course
     staging_dir = courses_root / f".{course}.staging"
@@ -96,43 +101,8 @@ def ingest_zip(zip_path: Path, course: str, courses_root: Path) -> IngestReport:
     staging_dir.mkdir(parents=True)
 
     try:
-        with zipfile.ZipFile(zip_path) as zf:
-            selected = []
-            skipped: Counter[str] = Counter()
-            unsafe: list[str] = []
-            for info in zf.infolist():
-                if info.is_dir():
-                    continue
-                if not is_safe_member(info.filename):
-                    unsafe.append(info.filename)
-                elif is_supported(info.filename):
-                    selected.append(info)
-                else:
-                    skipped[extension(info.filename)] += 1
-
-            prefix = common_dir_prefix([i.filename for i in selected])
-            report = IngestReport(
-                course=course,
-                dest=final_dir,
-                stripped_prefix="/".join(prefix),
-                skipped=skipped,
-                unsafe=unsafe,
-            )
-
-            staging_resolved = staging_dir.resolve()
-            for info in selected:
-                relative_parts = PurePosixPath(info.filename).parts[len(prefix):]
-                target = staging_dir.joinpath(*relative_parts)
-                # Second line of defence against zip slip (e.g. symlink tricks).
-                if not target.resolve().is_relative_to(staging_resolved):
-                    report.unsafe.append(info.filename)
-                    continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                # Stream in blocks: never hold a whole file in memory.
-                with zf.open(info) as src, open(target, "wb") as dst:
-                    shutil.copyfileobj(src, dst, COPY_BUFFER)
-                report.selected[extension(info.filename)] += 1
-                report.bytes_written += info.file_size
+        report = extract_supported(zip_path, staging_dir, course)
+        report.dest = final_dir
     except BaseException:
         shutil.rmtree(staging_dir, ignore_errors=True)
         raise
@@ -142,6 +112,53 @@ def ingest_zip(zip_path: Path, course: str, courses_root: Path) -> IngestReport:
     if final_dir.exists():
         shutil.rmtree(final_dir)
     staging_dir.rename(final_dir)
+    return report
+
+
+def extract_supported(zip_path: Path, staging_dir: Path, course: str, max_bytes: int | None = None) -> IngestReport:
+    """Write the zip's supported, safe members into staging_dir (common folder prefix stripped).
+    Unsafe names ("zip slip") are refused and listed in the report. max_bytes caps the total size."""
+    with zipfile.ZipFile(zip_path) as zf:
+        selected = []
+        skipped: Counter[str] = Counter()
+        unsafe: list[str] = []
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            if not is_safe_member(info.filename):
+                unsafe.append(info.filename)
+            elif is_supported(info.filename):
+                selected.append(info)
+            else:
+                skipped[extension(info.filename)] += 1
+
+        total = sum(i.file_size for i in selected)
+        if max_bytes is not None and total > max_bytes:
+            raise ValueError(f"The supported files in the zip are {total / 1e6:.0f} MB; "
+                             f"the limit is {max_bytes / 1e6:.0f} MB.")
+        prefix = common_dir_prefix([i.filename for i in selected])
+        report = IngestReport(
+            course=course,
+            dest=staging_dir,
+            stripped_prefix="/".join(prefix),
+            skipped=skipped,
+            unsafe=unsafe,
+        )
+
+        staging_resolved = staging_dir.resolve()
+        for info in selected:
+            relative_parts = PurePosixPath(info.filename).parts[len(prefix):]
+            target = staging_dir.joinpath(*relative_parts)
+            # Second line of defence against zip slip (e.g. symlink tricks).
+            if not target.resolve().is_relative_to(staging_resolved):
+                report.unsafe.append(info.filename)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # Stream in blocks: never hold a whole file in memory.
+            with zf.open(info) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst, COPY_BUFFER)
+            report.selected[extension(info.filename)] += 1
+            report.bytes_written += info.file_size
     return report
 
 

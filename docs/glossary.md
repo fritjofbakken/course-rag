@@ -759,3 +759,39 @@ Template:
 **Used in:** scripts/book_exercises.py — "ﬂ" (one ligature character) becomes "fl", so "Butterfly" is searchable.
 **Effect:** –
 **Related:** ligature, text extraction
+
+### Background job
+**Definition (my words):**
+**Used in:** Track A, A6–A8 (backlog) — planned writing MCP tools.
+**Effect:** –
+**Related:** idempotent, atomic write, race condition
+
+### Job id
+**Definition (my words):**
+**Used in:** Track A, A6–A8 (backlog) — planned writing MCP tools.
+**Effect:** –
+**Related:** idempotent, atomic write, race condition
+
+### Atomic write
+**Definition (my words):**
+**Used in:** Track A, A6–A8 (backlog) — planned writing MCP tools.
+**Effect:** –
+**Related:** idempotent, atomic write, race condition
+
+### Race condition
+**Definition (my words):**
+**Used in:** Track A, A6–A8 (backlog) — planned writing MCP tools.
+**Effect:** –
+**Related:** idempotent, atomic write, race condition
+
+### File lock
+**Definition (my words):**
+**Used in:** A6 — save_index takes a lock (fcntl) so the CLI and the server never write the index at the same time.
+**Effect:** –
+**Related:** atomic write, race condition
+
+### Staging directory
+**Definition (my words):**
+**Used in:** A6 — add_material copies into .<course>.adding first and moves files in only after the checks.
+**Effect:** –
+**Related:** atomic write, race condition

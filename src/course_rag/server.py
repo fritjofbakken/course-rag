@@ -5,7 +5,10 @@ stdout is the JSON-RPC channel to Claude Code, so nothing here may print(): logs
 
 import inspect
 import logging
-from typing import Annotated, Literal
+import threading
+import time
+import uuid
+from typing import Annotated
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Image
@@ -14,9 +17,13 @@ from mcp_types import ToolAnnotations
 from pydantic import Field
 
 from course_rag.boilerplate import MIN_REMAINING, find_boilerplate, strip_boilerplate
-from course_rag.config import index_path
-from course_rag.embed import OllamaEmbedder
+from course_rag.config import courses_dir, index_path
+from course_rag.embed import DEFAULT_MODEL, OllamaEmbedder
 from course_rag.index import load_index
+from course_rag.ingest import check_course_code
+from course_rag.material import add_material as add_files
+from course_rag.material import resolve_source
+from course_rag.pipeline import index_course, log_ingest
 from course_rag.ocr import cached_ocr_text
 from course_rag.pages import PageNotFound, find_page, render_page
 from course_rag.search import search
@@ -61,17 +68,44 @@ def format_hits(hits, thin: frozenset[str] = frozenset(), ocr: dict[str, str] | 
     return "\n\n".join(blocks) or "No hits."
 
 
+# A6/A7: background jobs, kept in memory only (a job is lost if the Claude app quits mid-way).
+JOBS: dict[str, dict] = {}
+_one_job_at_a_time = threading.Lock()  # two jobs must not change the same course folder at once
+
+
+def run_add_job(job: dict, course: str, path: str) -> None:
+    """Thread body: add the files, then re-index the whole course (v0: no incremental S4)."""
+    try:
+        with _one_job_at_a_time:
+            t0 = time.perf_counter()
+            result = add_files(course, path, courses_dir())
+            job.update(added=result.added, skipped=result.skipped)
+            t1 = time.perf_counter()
+            if result.added:  # nothing new: the index is already up to date
+                embedder = OllamaEmbedder(load_index(index_path())["model"] or DEFAULT_MODEL)
+                run = index_course(course, embedder,
+                                   progress=lambda done, total: job.update(pages_done=done, pages_total=total))
+                log_ingest(course, run, {"add_s": round(t1 - t0, 3), "total_s": round(time.perf_counter() - t0, 3)},
+                           None, "add_material")
+            job["state"] = "done"
+            log.info("add_material %s: %d added, %d skipped", course, len(result.added), len(result.skipped))
+    except Exception as e:  # the job reports the error; the server keeps running
+        log.exception("add_material job failed")
+        job.update(state="failed", error=str(e))
+
+
 def create_server() -> MCPServer:
-    # The course list is read once at start-up for the enum; a newly ingested course needs a restart.
-    courses = sorted({c["course"] for c in load_index(index_path())["chunks"]})
-    Course = Literal[tuple(courses)] if courses else str
+    # A1: `course` is a plain str, checked against the index at call time (not an enum built at
+    # start-up), so the server names no course and a newly ingested course is valid at once.
     mcp = MCPServer("course-notes")
 
     def search_notes(
         query: Annotated[str, Field(description="Short search phrase or question. Use English technical terms; the material is in English.")],
-        course: Annotated[Course | None, Field(description="Course code to search; omit to search all indexed courses.")] = None,
+        course: Annotated[str | None, Field(description="Course code to search; omit to search all indexed courses.")] = None,
         k: Annotated[int, Field(ge=1, le=20, description="Number of hits, 1-20 (default 5). Increase for broad questions.")] = 5,
     ) -> str:
+        # TODO(user, A1): the "Use when" lines below name one course and its topics; replace them with
+        # a course-neutral text (the principle: no course names in tool descriptions).
         """Semantic search over the user's own university course material, indexed locally
         (lecture slides, lab instructions, lab code and config files, old exams with answers).
         Returns the passages most similar to the query, so you can answer with exact citations.
@@ -135,7 +169,7 @@ def create_server() -> MCPServer:
         return format_hits(hits, thin, ocr)
 
     def get_page_image(
-        course: Annotated[Course, Field(description="Course code, as in the search hit.")],
+        course: Annotated[str, Field(description="Course code, as in the search hit.")],
         file: Annotated[str, Field(description="PDF path exactly as in the search hit, e.g. Lectures/myL3-routing.pdf.")],
         page: Annotated[int, Field(ge=1, description="PDF page number from the hit (\"PDF page N\"), not a slide number printed in the text.")],
     ) -> list[str | Image]:
@@ -165,10 +199,59 @@ def create_server() -> MCPServer:
         log.info("get_page_image %s %s p.%d -> %s", course, file, page, path.name)
         return [f"{course} · {file} · PDF page {page}\ncite as: ({file}, p.{page})", Image(path=path)]
 
+    def list_courses() -> dict:
+        # TODO(user, A2): write the description: when to use (which courses exist, before searching
+        # or to show an empty state), what it returns (one entry per course), and keep it short.
+        """Lists the indexed courses: course code, number of files, indexed PDF pages and chunks."""
+        stats: dict[str, dict] = {}
+        for c in load_index(index_path())["chunks"]:
+            s = stats.setdefault(c["course"], {"files": set(), "pages": set(), "chunks": 0})
+            s["files"].add(c["file"])
+            s["chunks"] += 1
+            if c["page"] is not None:
+                s["pages"].add((c["file"], c["page"]))
+        log.info("list_courses -> %d courses", len(stats))
+        # A dict, not a list: the SDK turns each list item into its own content block, but the app
+        # reads only content[0].text, so the whole JSON must be one object.
+        return {"courses": [{"course": course, "files": len(s["files"]), "pages": len(s["pages"]),
+                             "chunks": s["chunks"]} for course, s in sorted(stats.items())]}
+
+    def add_material(
+        course: Annotated[str, Field(description="Course code; a new course is created if it does not exist.")],
+        path: Annotated[str, Field(description="Absolute path on this computer to a file, a folder or a .zip.")],
+    ) -> dict:
+        # TODO(user, A6): write the description: when to use (the user wants to add material to a
+        # course), that it WRITES (copies files into the course and re-indexes it), that it takes
+        # minutes, and to follow up with ingest_status(job_id). Keep it short.
+        """Adds a file, folder or zip to a course and re-indexes the course in the background."""
+        try:
+            check_course_code(course)
+            resolve_source(path, courses_dir())  # fast checks now, so mistakes give an error at once
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        job_id = uuid.uuid4().hex[:12]
+        JOBS[job_id] = {"state": "running", "pages_done": 0, "pages_total": 0, "added": [], "skipped": [],
+                        "error": None}
+        threading.Thread(target=run_add_job, args=(JOBS[job_id], course, path), daemon=True).start()
+        log.info("add_material %s %s -> job %s", course, path, job_id)
+        return {"job_id": job_id}
+
+    def ingest_status(
+        job_id: Annotated[str, Field(description="The job_id that add_material returned.")],
+    ) -> dict:
+        # TODO(user, A7): write the description: when to use (after add_material, to follow a job),
+        # what the states mean, and that pages_done/pages_total count chunks (about one per PDF page).
+        """Progress of an add_material job: state, pages done of total, added and skipped files, error."""
+        if job_id not in JOBS:
+            raise ToolError(f"No job {job_id!r}. Jobs are kept in memory and are lost when the Claude app restarts.")
+        return dict(JOBS[job_id])
+
     # Register the tools. The docstring becomes the description Claude reads (cleandoc strips the indent).
-    for tool in (search_notes, get_page_image):
-        mcp.tool(annotations=ToolAnnotations(read_only_hint=True),
-                 description=inspect.cleandoc(tool.__doc__))(tool)
+    read_only = ToolAnnotations(read_only_hint=True)
+    writing = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)  # adds, never deletes
+    for tool, annotations in ((search_notes, read_only), (get_page_image, read_only), (list_courses, read_only),
+                              (add_material, writing), (ingest_status, read_only)):
+        mcp.tool(annotations=annotations, description=inspect.cleandoc(tool.__doc__))(tool)
     return mcp
 
 

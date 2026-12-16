@@ -3,6 +3,16 @@
 New entries go at the top: date, task, commit, result, "next session starts with …".
 Below them: the log and the iteration-0 steps imported verbatim from PLAN.md (2026-12-03), in their original order.
 
+## 2026-12-16 — Course book ingested + exercises extracted (outside the task table)
+- Task: ingest the course book as the separate course `DAT575-bok` (zipped PDF, no code change); one-off
+  `scripts/book_exercises.py` (pypdf) extracts the end-of-chapter exercises. Backlog: "Ingest via UI and app tools".
+- Commit: user commits.
+- Result: 581 pages → 580 chunks, 23 thin pages OCR'd, embed 112 s, index 10.1 → 19.5 MB; DAT575 (703 chunks)
+  unchanged (hash-checked). Outline covers only ch. 6 and 8, so chapters come from the TOC; offset 27 checked
+  against bookmarks and every chapter's running header. 159 exercises (ch. 2–22) →
+  `~/.course-rag/exercises/DAT575-bok.json` (36 mention a figure). Eval not run with the book.
+- Next session starts with: restart the Claude app to see DAT575-bok; user picks the next task.
+
 ## 2026-12-06 — Q9 done (rejected as default, M44)
 - Task: Q9 hybrid search. `bm25.py` (own BM25), `rrf` + `hybrid_search` in search.py, `--hybrid` / `--bm25-weight`
   on `search` and `eval`. Default off; MCP server unchanged. 110 tests green.

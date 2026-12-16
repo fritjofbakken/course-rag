@@ -87,10 +87,19 @@ Evidence = commit(s) + eval/report row or scenario log. Full specs of later task
 | F2 | `get_page_image` + `figure: likely`; user writes descriptions; scenario test (merged with T4 and the §5 answer spot check) | done | 517a573 (part 1) + F2 commit 2026-12-04 (final descriptions); scenario test in experiments.md "F2 — scenario test": figure 3/4 (P1 miss → T5), 0 unneeded images, 6/6 correct; 96 tests green |
 | F3a | OCR on thin pages; includes Q12-A re-measured on top of OCR (merged) | done | 29f41e7, 2705d57, a14b5af, c16aed0 (+ OCR-description commit 2026-12-06); eval `44b916` dev r@5 0.73 → 0.84, MRR 0.52 → 0.57, figure r@5 0.33 → 0.89 (M43); boilerplate 2 rejected (r@5 0.81); hand check q19/q50/q47 (progress.md 2026-12-06): image fetched 1/1 where the answer was missing from the text, q19 relied on OCR bit values without the image; 100 tests green |
 | T5 | Safe study folder setup | done | `~/study/CLAUDE.md` (outside repo) + README "Study sessions" (T5 commit 2026-12-06); P1 searched 3/3 (experiments.md T5); no `settings.json` allowlist (user decision) |
-| T3 | `get_page`, `list_files`; includes the tool part of Q5 (merged) | later | |
+| REL-0 | Mini-release `v0.0.2`: test split run, README with before/after table, CI, LICENSE | now | |
+| T3 | `get_page`, `list_files`; includes the tool part of Q5 (merged) | merged into A3, A4 | |
+| A1 | Track A (server side): `course` is a `str` checked against the index at call time; unknown course → ToolError listing the available ones; course-neutral `search_notes` description (user writes) | later (P3) | |
+| A2 | Track A (server side): `list_courses()` (files, pages, chunks per course; JSON) | later (P3) | |
+| A3 | Track A (server side): `list_files(course)` (file, format, pages, sha256, folder; JSON) | later (P3) | |
+| A4 | Track A (server side): `get_page_text(course, file, page)` with OCR marking and `cite as:` (= T3) | later (P3) | |
+| A5 | Track A (server side): `list_exercises(course)` from `~/.course-rag/exercises/<course>.json` | after v1 | |
+| A6 | Track A (server side): `add_material(course, path)`, background job (needs S4 + atomic index write) | done (v0: full re-ingest per course, S4 later) | A6/A7 commit 2026-12-16; `material.py`, `pipeline.py` (one code path with the CLI), atomic `save_index` + lock; 120 tests green; migration: chunks identical (hash), dev r@5 0.838, MRR 0.571 unchanged |
+| A7 | Track A (server side): `ingest_status(job_id)` | done | A6/A7 commit 2026-12-16; in-memory job table (lost when the Claude app quits) |
+| A8 | Track A (server side): `remove_file(course, file)` (destructive) | after v1 | |
 | Q9 | Hybrid search BM25 + RRF, also over OCR text | done (rejected as default, M44) | Q9 commit 2026-12-06; dev r@5 vector 0.84 vs hybrid 0.73 (best 0.81 at BM25 weight 0.5); kept behind `--hybrid 1` |
 | Q10 | Cross-encoder reranking (runtime D20) | later | |
-| S6 | Load the index once in the server; `list_changed` | later | |
+| S6 | Load the index once in the server; `list_changed`; reload when the index file's mtime changes (K5, merged) | later | |
 | S2 | NumPy vectorized search (right after S6) | later | |
 | S4 | Incremental re-ingest (SHA-256 manifest) | later | |
 | Q2 | Split long pages and files into windows | later | |

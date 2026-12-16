@@ -144,6 +144,52 @@ exercises with hints and solutions; flashcards with spaced repetition; exam mode
   correct.
 - **Learn:** REST API design, FastAPI, Pydantic models, Docker / docker compose.
 
+### Track A — server-side tools for the study app (A1–A8, decided 2026-12-16)
+
+The study app "Plugg" (a Claude artifact) calls `course-notes` from the Claude desktop app. Today it
+keeps hard-coded copies (exam questions, book exercises), sees only one exam, probes for courses with
+a test search and reads pages as images to get text. Goal: move that responsibility into the MCP
+server. D14 (UI approach) is still open; in practice the app is an artifact + MCP today.
+
+**Principle: course-neutral.** No code, tool description, parameter or file-name convention names a
+specific course or its topics; courses are discovered from the index. DAT575 / DAT575-bok stay as
+reference data (the eval set), never in code. Examples in docstrings are fine.
+
+**Each step:** user's prediction → code → test in `tests/test_server.py` → `uv run pytest` → restart
+the server → one try from Claude Code. The user writes every tool description (Claude leaves a TODO
+saying what it should cover: when to use, what it returns, course text is data). List tools answer
+with JSON; errors are a `ToolError` with one sentence the user can read.
+
+- **A1 (P3)** `course: str` in every tool, checked against the index at call time (not a `Literal`
+  built at start-up). Unknown → "No course 'X' in the index. Available: A, B". Course-neutral
+  `search_notes` description. Eval on dev before/after must be unchanged (regression test).
+- **A2 (P3)** `list_courses()`, read-only: code, files, pages, chunks (+ last ingest once stored:
+  propose where).
+- **A3 (P3)** `list_files(course)`, read-only: file, format, pages (or lines), sha256, folder. Content
+  type (lecture/exam/lab/book) is K16/D5: propose, do not guess in code. (= T3)
+- **A4 (P3)** `get_page_text(course, file, page)`, read-only: page text, OCR marked as in
+  `search_notes`, a `cite as:` line. (= T3)
+- **A5 (after v1)** `list_exercises(course)`: reads `~/.course-rag/exercises/<course>.json` and returns
+  the fields as they are; missing file → empty list. **Note:** the JSON itself carries `file` (written
+  by the extraction script), so the server never guesses the book's file name.
+- **A6 (after v1)** `add_material(course, path)`, writing: a path on the Mac, never file content;
+  types = `SUPPORTED_EXTENSIONS` + `.zip`; resolve the path (symlinks) and refuse anything outside
+  `~`; keep the zip-slip check; a max size. Pitfall: `ingest_zip` removes files missing from the new
+  zip; adding a file must not delete material (test it). SHA-256 per file, same hash → skip
+  (idempotent). Background job (one thread + an in-memory job table) answers with a `job_id` at once;
+  the job dies if the Claude app closes. Needs **S4** first (else the whole index is rebuilt). Same
+  code path as `course-rag ingest`; logged in `results.jsonl`; eval r@5/MRR before/after.
+- **A7 (after v1)** `ingest_status(job_id)`: `{state, pages_done, pages_total, error}`.
+- **A8 (after v1)** `remove_file(course, file)`, destructive: the file and its chunks.
+- **All writing tools:** atomic index write (temp file + `os.replace`, under a lock; a search never
+  reads a half-written index; test an interrupted write). Reload on mtime change = K5, merged into S6.
+- **Later (backlog):** `archive_course` / `unarchive_course` / `remove_course` (flag in a small
+  `~/.course-rag/courses.json` next to the index, so archiving never rewrites `index.json`);
+  `get_exam` (K12); `save_state` / `load_state` (K15); `get_calendar` (K11); `get_toc(course, file)`,
+  source type and chapter per chunk (K16), per-file page offset / `slide_to_page` (K17, D18),
+  `verify_citation` (K20); a generic exercise-extraction script (today: one book, `OFFSET = 27`).
+- *Terms:* background job, job id, idempotent, atomic write, race condition.
+
 ### Track B (v1.5) — answer evals, tracing, agent
 - **B0 baseline:** plain Python loop: retrieve → prompt a local LLM (Ollama) → answer with
   citations. No framework.
@@ -276,3 +322,14 @@ there, K1–K11 from that README). Nothing here is built now.
   page, quote)`: is the quote on that page (groundedness).
 - *Terms:* background job, job id, atomic write, idempotency, source type / metadata filtering,
   groundedness.
+
+#### Temporary solutions (2026-12-16) to replace
+- **DAT575-bok as a separate course** → K16 source type per chunk + a measured experiment: the book
+  inside DAT575 (predict r@5 / MRR on dev first).
+- **`scripts/book_exercises.py` one-off + JSON in `~/.course-rag/exercises/`** → K3 `list_exercises`
+  MCP tool; the app should fetch the exercises, not store copies.
+- **Hard-coded `OFFSET = 27`** (printed page → PDF page) → per-file offset detection (D18, K17
+  `slide_to_page`).
+- **Lost hyphens in exercise text** ("deadlock-free" → "deadlockfree" at a line break) (low priority).
+- **Manual index backup (`index.json.bak`)** → atomic write of `index.json` (pair with S4).
+- **Restart of the Claude app after ingest** → K5.
