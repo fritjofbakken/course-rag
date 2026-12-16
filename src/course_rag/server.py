@@ -5,10 +5,12 @@ stdout is the JSON-RPC channel to Claude Code, so nothing here may print(): logs
 
 import inspect
 import logging
+import subprocess
+import sys
 import threading
 import time
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Image
@@ -92,6 +94,14 @@ def run_add_job(job: dict, course: str, path: str) -> None:
     except Exception as e:  # the job reports the error; the server keeps running
         log.exception("add_material job failed")
         job.update(state="failed", error=str(e))
+
+
+# pick_path: AppleScript for the macOS Finder dialog; it prints the POSIX path of the choice.
+PICK_SCRIPTS = {
+    "file": 'POSIX path of (choose file with prompt "Välj fil att lägga till i course-rag")',
+    "folder": 'POSIX path of (choose folder with prompt "Välj mapp att lägga till i course-rag")',
+}
+PICK_TIMEOUT_S = 300
 
 
 def create_server() -> MCPServer:
@@ -246,11 +256,42 @@ def create_server() -> MCPServer:
             raise ToolError(f"No job {job_id!r}. Jobs are kept in memory and are lost when the Claude app restarts.")
         return dict(JOBS[job_id])
 
+    def pick_path(
+        kind: Annotated[Literal["file", "folder"], Field(description="Choose a file or a folder.")],
+    ) -> dict:
+        # TODO(user): write the description: it opens a dialog on the user's screen and waits until
+        # they choose; use it only when the user asks to choose a file or folder; the returned path
+        # is meant for add_material. Keep it short.
+        """Opens a macOS dialog where the user chooses a file or folder; returns its path for add_material."""
+        if sys.platform != "darwin":
+            raise ToolError("The file dialog only works on macOS: paste the path instead.")
+        try:  # a list of arguments, no shell: nothing in the script can be injected
+            done = subprocess.run(["osascript", "-e", PICK_SCRIPTS[kind]],
+                                  capture_output=True, text=True, timeout=PICK_TIMEOUT_S)
+        except FileNotFoundError:
+            raise ToolError("osascript is missing, so no dialog can be shown: paste the path instead.") from None
+        except subprocess.TimeoutExpired:
+            raise ToolError("Nothing was chosen within 5 minutes: try again.") from None
+        if done.returncode != 0:
+            if "-128" in done.stderr or "User canceled" in done.stderr:  # the user pressed Cancel
+                log.info("pick_path %s -> cancelled", kind)
+                return {"path": None, "cancelled": True}
+            raise ToolError(f"The dialog failed: {done.stderr.strip() or 'unknown error'}")
+        path = done.stdout.strip()
+        if kind == "folder":
+            path = path.rstrip("/") or "/"  # osascript ends folder paths with "/"
+        try:
+            resolve_source(path, courses_dir())  # the same rules as add_material (home folder, file type)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        log.info("pick_path %s -> %s", kind, path)
+        return {"path": path, "kind": kind}
+
     # Register the tools. The docstring becomes the description Claude reads (cleandoc strips the indent).
     read_only = ToolAnnotations(read_only_hint=True)
     writing = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)  # adds, never deletes
     for tool, annotations in ((search_notes, read_only), (get_page_image, read_only), (list_courses, read_only),
-                              (add_material, writing), (ingest_status, read_only)):
+                              (add_material, writing), (ingest_status, read_only), (pick_path, read_only)):
         mcp.tool(annotations=annotations, description=inspect.cleandoc(tool.__doc__))(tool)
     return mcp
 

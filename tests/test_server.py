@@ -243,3 +243,58 @@ def test_writing_tool_is_not_marked_read_only(mcp):
     tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
     assert tools["add_material"].annotations.read_only_hint is False
     assert tools["ingest_status"].annotations.read_only_hint is True
+
+
+# --- pick_path: the macOS dialog is mocked, no real dialog opens in tests ---
+
+@pytest.fixture
+def osascript(home, monkeypatch):
+    """Fake subprocess.run: set .result to what osascript would answer (or an exception to raise)."""
+    import subprocess
+
+    class Fake:
+        result = None
+        args = None
+
+        def __call__(self, args, **kwargs):
+            Fake.args = args
+            if isinstance(Fake.result, Exception):
+                raise Fake.result
+            return Fake.result
+
+    monkeypatch.setattr("course_rag.server.sys.platform", "darwin")
+    monkeypatch.setattr("course_rag.server.subprocess.run", Fake())
+    Fake.done = lambda code, out="", err="": subprocess.CompletedProcess([], code, out, err)
+    return Fake
+
+
+def test_pick_path_returns_the_chosen_file(mcp, home, osascript):
+    (home / "x.zip").write_bytes(b"")
+    osascript.result = osascript.done(0, f"{home}/x.zip\n")
+    assert tool_json(mcp, "pick_path", {"kind": "file"}) == {"path": f"{home}/x.zip", "kind": "file"}
+    assert osascript.args[0] == "osascript" and "choose file" in osascript.args[2]  # argument list, no shell
+
+
+def test_pick_path_strips_the_trailing_slash_of_a_folder(mcp, home, osascript):
+    (home / "week3").mkdir()
+    osascript.result = osascript.done(0, f"{home}/week3/\n")
+    assert tool_json(mcp, "pick_path", {"kind": "folder"}) == {"path": f"{home}/week3", "kind": "folder"}
+
+
+def test_pick_path_cancel_is_not_an_error(mcp, home, osascript):
+    osascript.result = osascript.done(1, err="execution error: User canceled. (-128)")
+    assert tool_json(mcp, "pick_path", {"kind": "file"}) == {"path": None, "cancelled": True}
+
+
+def test_pick_path_outside_home_is_rejected(mcp, home, osascript, tmp_path):
+    (tmp_path / "outside.md").write_text("x\n")
+    osascript.result = osascript.done(0, f"{tmp_path}/outside.md\n")
+    with pytest.raises(ToolError, match="inside your home folder"):
+        tool_json(mcp, "pick_path", {"kind": "file"})
+
+
+def test_pick_path_timeout_is_an_error(mcp, home, osascript):
+    import subprocess
+    osascript.result = subprocess.TimeoutExpired("osascript", 300)
+    with pytest.raises(ToolError, match="within 5 minutes"):
+        tool_json(mcp, "pick_path", {"kind": "file"})
