@@ -819,3 +819,15 @@ Template:
 **Used in:** A9 (backlog) — "Generate questions": questions written only from retrieved course pages, each with a source and a quote the server checks.
 **Effect:** –
 **Related:** RAG, hallucination, citation check (K20), question generation
+
+### CI (Continuous Integration) / GitHub Actions
+**Definition (my words):**
+**Used in:** REL-0, `.github/workflows/tests.yml`: every push runs `uv run pytest` on a clean Linux machine.
+**Effect:** –
+**Related:** reproducibility, lockfile (`uv.lock`), test
+
+### Lockfile (`uv.lock`)
+**Definition (my words):**
+**Used in:** REL-0, CI runs `uv sync --locked` so it installs exactly the versions I tested with.
+**Effect:** –
+**Related:** reproducibility, CI

@@ -1,0 +1,17 @@
+# CI: run the test suite on every push and pull request.
+# The tests need no Ollama, no course material and no index: embeddings and Ollama calls are faked.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      # uv reads .python-version (3.12) and installs exactly what uv.lock says (--locked fails if it is stale).
+      - run: uv sync --locked
+      - run: uv run pytest -q
