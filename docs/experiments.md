@@ -353,6 +353,10 @@ captions starting with a digit; a multiple-choice answer sheet glued to the last
 **Setup:** eval set v3, `--split test` (14 scored questions, 1 `none` question left out), same config as
 the dev baseline (qwen3-embedding:0.6b, page chunks, query instruction v1, OCR on, vector only). Run once;
 nothing is tuned on these numbers. Run id `2026-12-17T10:39:47Z-a99bd77`.
+Correction: the test split was not untouched. It was run twice on 2026-12-03 at the v0.0.1 baseline,
+"reference only" (eval set v2, final run r@5 0.615, MRR 0.511, 13 scored). No decision has used it since.
+v3's test split = v2's 14 questions + q53 (a figure question, a hit today). On the same 13 scored
+questions as the baseline: r@5 8/13 (0.615) → 9/13 (0.69), so +1 question.
 
 **Prediction (user):** same level as dev (r@5 ≈ 0.84, MRR ≈ 0.57), "the questions should be fairly similar".
 
