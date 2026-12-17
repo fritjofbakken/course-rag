@@ -3,6 +3,18 @@
 New entries go at the top: date, task, commit, result, "next session starts with …".
 Below them: the log and the iteration-0 steps imported verbatim from PLAN.md (2026-12-03), in their original order.
 
+## 2026-12-17 — REL-0 done: mini-release v0.0.2
+- Task: REL-0 (test split once per M45, README before/after table, CI, LICENSE, tag). Same session, before it:
+  A1–A3, A5 (doc_type + exercise/exam extraction at every ingest, 4 exercise tools), A6/A7 (`add_material`,
+  `ingest_status`), `pick_path`; Plugg capabilities updated with the new tools.
+- Commit: fc8f9b7, 86cf818, 2ff9fa5, 250e21d, 4724a76; tag `v0.0.2` + GitHub release (user).
+- Result: test r@5 0.714 / MRR 0.538 (n=14) vs dev 0.838 / 0.571; user predicted "same as dev". On the 13
+  questions also run at the v0.0.1 baseline (2026-12-03, reference only): 8/13 → 9/13. Misses: 2 multi-hop
+  (one of two pages found), 2 Swedish. CI first failed: the repo uses SHA-256 object ids and
+  `actions/checkout` only supports SHA-1 → manual checkout; then green (153 tests) on Linux.
+- Next session starts with: D22 (user decides what is cut in P3, using the REL-0 numbers); open glossary
+  definitions (grounded generation, CI, lockfile, …); then the next task from §2.
+
 ## 2026-12-16 — Course book ingested + exercises extracted (outside the task table)
 - Task: ingest the course book as the separate course `DAT575-bok` (zipped PDF, no code change); one-off
   `scripts/book_exercises.py` (pypdf) extracts the end-of-chapter exercises. Backlog: "Ingest via UI and app tools".
