@@ -184,6 +184,26 @@ with JSON; errors are a `ToolError` with one sentence the user can read.
 - **Topic per exam question** (for `exam_weights` per topic): embed each question and match it
   against the course's doc_type lecture pages; measure against the user's own labels first.
 - **doc_type `workshop`** (8 DAT278 files are "other" today), if exercises are ever read from them.
+- **Next for exercises, in this order (user, 2026-12-17; after REL-0):**
+  1. **Inspera exports with rules:** "N CODE" item headers ("1 DC1"), "(5 pts)", "Maximum marks: 5".
+     Machine-generated, so very regular: rules fit better than a model. Today the two newest DAT278
+     exams give 0 questions. Measure: questions and points vs the cover's max points.
+  2. **Exercises per topic / lecture (embeddings):** match each exam question (and later each item)
+     against the course's doc_type lecture pages, so the app can show "lecture 4: these exam questions
+     and worked examples"; also gives `exam_weights` per topic. No LLM, no new dependency. Measure
+     against the user's own labels of ~20 questions.
+  3. **`worked_example` and `what_if` kinds with rules:** "N.M Worked example: ..." sections (title,
+     text, pages; ~11 in the DAT278 compendium) and "What if…?" boxes (31). Generic patterns, no course
+     names.
+  4. **A9 "Generate questions (grounded)":** a button in the app: choose an area (a lecture from
+     `list_files`, a search term, a compendium chapter) and a number. The server gives the source pages
+     (`search_notes` / `get_page_text`, A4); Claude in the app (`sample`, Pro login, no API key) writes
+     N questions ONLY from those pages as JSON {question, answer, source file + page, quote, difficulty};
+     new writing tool `save_generated(course, items)` checks that every quote really is on its page
+     (like K20) and refuses the rest; saved as `kind: "generated"`, `reviewed: false`, marked
+     "AI-generated", never mixed with real exam questions and not counted in `exam_weights`. Review with
+     `mark_reviewed` / `edit_exercise`. Measure: share with a valid quote, share the user marks good,
+     duplicates. Alternative generator (local model via Ollama) = a Track B experiment.
 - **A6 (after v1)** `add_material(course, path)`, writing: a path on the Mac, never file content;
   types = `SUPPORTED_EXTENSIONS` + `.zip`; resolve the path (symlinks) and refuse anything outside
   `~`; keep the zip-slip check; a max size. Pitfall: `ingest_zip` removes files missing from the new

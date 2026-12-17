@@ -347,3 +347,22 @@ on many pages); "Question 3Flow" (no space); "This Page Intentionally Left Blank
 captions starting with a digit; a multiple-choice answer sheet glued to the last question.
 
 **Observations:** *(user)*
+
+## REL-0 — the test split, run once (2026-12-17, M45)
+
+**Setup:** eval set v3, `--split test` (14 scored questions, 1 `none` question left out), same config as
+the dev baseline (qwen3-embedding:0.6b, page chunks, query instruction v1, OCR on, vector only). Run once;
+nothing is tuned on these numbers. Run id `2026-12-17T10:39:47Z-a99bd77`.
+
+**Prediction (user):** same level as dev (r@5 ≈ 0.84, MRR ≈ 0.57), "the questions should be fairly similar".
+
+| Split | n | r@1 | r@5 | r@10 | MRR |
+|---|---|---|---|---|---|
+| dev (A5 regression) | 37 | 0.405 | 0.838 | 0.892 | 0.571 |
+| **test** | 14 | 0.43 | **0.71** | 0.71 | **0.54** |
+
+Misses at k=5 (4): q30 and q39 are multi-hop and found **one** of their two pages (`any` 0.67, `all` 0.00);
+q12 and q37 are the two Swedish questions (both missed; q37 is also informal with a typo). Lecture questions
+alone: r@5 0.88 (n=8). One question = 0.07 in r@5, so the gap to dev (0.13) is about two questions.
+
+**Observations:** *(user)*

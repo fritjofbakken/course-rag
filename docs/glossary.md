@@ -813,3 +813,9 @@ Template:
 **Used in:** A5 — exercises.py (exercises and exam questions found at every ingest).
 **Effect:** –
 **Related:** doc_type, confidence, LLM fallback (Track B)
+
+### Grounded generation
+**Definition (my words):**
+**Used in:** A9 (backlog) — "Generate questions": questions written only from retrieved course pages, each with a source and a quote the server checks.
+**Effect:** –
+**Related:** RAG, hallucination, citation check (K20), question generation
