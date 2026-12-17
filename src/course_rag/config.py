@@ -41,3 +41,8 @@ def runs_dir() -> Path:
 def index_path() -> Path:
     """The search index: chunks, metadata and vectors for all courses (M4)."""
     return data_dir() / "index" / "index.json"
+
+
+def exercises_path(course: str) -> Path:
+    """Exercises and exam questions found at ingest (exercises.py): private, course content."""
+    return data_dir() / "exercises" / f"{course}.json"

@@ -298,3 +298,64 @@ def test_pick_path_timeout_is_an_error(mcp, home, osascript):
     osascript.result = subprocess.TimeoutExpired("osascript", 300)
     with pytest.raises(ToolError, match="within 5 minutes"):
         tool_json(mcp, "pick_path", {"kind": "file"})
+
+
+def test_list_files_gives_doc_type_pages_and_sha256(mcp, home):
+    import hashlib
+    (home / "mat").mkdir()
+    (home / "mat" / "Lectures").mkdir()
+    (home / "mat" / "Lectures" / "intro.md").write_text("Welcome.\n")
+    (home / "mat" / "tenta.md").write_text("Question 1\n")
+    add_and_wait(mcp, "C", home / "mat")
+    files = tool_json(mcp, "list_files", {"course": "C"})["files"]
+    assert [(f["file"], f["doc_type"], f["pages"]) for f in files] == [
+        ("mat/Lectures/intro.md", "lecture", None), ("mat/tenta.md", "exam", None)]
+    assert files[1]["sha256"] == hashlib.sha256(b"Question 1\n").hexdigest()
+    with pytest.raises(ToolError, match="No course 'Q'"):
+        tool_json(mcp, "list_files", {"course": "Q"})
+
+
+# --- A5: exercise tools (items written directly; detection is tested in test_exercises.py) ---
+
+@pytest.fixture
+def exercises(mcp):
+    from course_rag.exercises import item, save_items
+    save_items("A", [
+        item("f.pdf", "exam_question", "1", "Question 1 Routing", [1], title="Routing", points=40, max_points=100),
+        item("f.pdf", "exam_question", "2", "Question 2 Flow", [2], points=None, max_points=100),
+        item("book.pdf", "book_exercise", "2.1", "2.1 Cost.", [3], chapter=2),
+    ])
+
+
+def test_list_exercises_filters_by_kind_and_review(mcp, exercises):
+    assert len(tool_json(mcp, "list_exercises", {"course": "A"})["items"]) == 3
+    assert [i["number"] for i in tool_json(mcp, "list_exercises", {"course": "A", "kind": "book_exercise"})["items"]] == ["2.1"]
+    assert tool_json(mcp, "list_exercises", {"course": "A", "include_unreviewed": False})["items"] == []
+
+
+def test_list_exercises_without_a_file_is_empty_not_an_error(mcp):
+    assert tool_json(mcp, "list_exercises", {"course": "A"}) == {"items": []}
+    with pytest.raises(ToolError, match="No course 'Q'"):
+        tool_json(mcp, "list_exercises", {"course": "Q"})
+
+
+def test_exam_weights_share_per_question(mcp, exercises):
+    exam = tool_json(mcp, "exam_weights", {"course": "A"})["exams"][0]
+    assert [(q["number"], q["points"], q["share"]) for q in exam["questions"]] == [("1", 40, 0.4), ("2", None, None)]
+    assert exam["points_sum"] is None  # one question has no points: no sum rather than a wrong one
+
+
+def test_mark_reviewed_and_edit_exercise_write_and_keep_the_extraction(mcp, exercises):
+    from course_rag.exercises import load_items
+    assert tool_json(mcp, "mark_reviewed", {"course": "A", "ids": ["f.pdf#1"]}) == {"updated": 1, "reviewed": True}
+    edited = tool_json(mcp, "edit_exercise", {"course": "A", "id": "f.pdf#2", "points": 60, "text": "Fixed."})["item"]
+    assert edited["points"] == 60 and edited["reviewed"] and edited["edited"] == ["points", "text"]
+    saved = {i["id"]: i for i in load_items("A")}
+    assert saved["f.pdf#1"]["reviewed"] and saved["f.pdf#2"]["extracted"]["text"] == "Question 2 Flow"
+    with pytest.raises(ToolError, match="No exercise with id"):
+        tool_json(mcp, "mark_reviewed", {"course": "A", "ids": ["nope"]})
+    with pytest.raises(ToolError, match="Nothing to change"):
+        tool_json(mcp, "edit_exercise", {"course": "A", "id": "f.pdf#1"})
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    assert tools["edit_exercise"].annotations.read_only_hint is False
+    assert tools["list_exercises"].annotations.read_only_hint is True

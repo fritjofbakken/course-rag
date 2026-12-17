@@ -301,3 +301,49 @@ the OCR/text of p.20 was enough for this calculation.
 ## Q9 Hybrid search.
 Detta ska alltså plocka fram de mest relevanta keywordsen i ens search, vilket gör att searchen inte bara söker på searchen utan också de nya framplockade keywordsen, vilket ännu skarpare targettar vilka texten vi vill åt. Jag tror detta ökar r5 och mrr lite ändå! Framförallt på långa searches och på "vaga" frågor utan så många keywords. tror r5 kanske blir 87 och MRR till 0.62.
 
+
+
+## Book inside the course — crowding out (2026-12-16, unplanned, measured afterwards)
+
+**Setup:** the course book (581 pages → 580 chunks) was added to `DAT575` with `add_material` (A6),
+so the course went from 34 files / 703 chunks to 35 files / 1283 chunks. Same model, prefix 1, OCR,
+boilerplate 1. Eval set `44b916`, dev split (n = 37). Afterwards the book was removed from
+`courses/DAT575/` again (it stays in the separate course `DAT575-bok`, same SHA-256) and the course
+was re-indexed: chunk hash identical to before (`1f6116…`).
+
+| DAT575 dev | r@1 | r@5 | r@10 | MRR | exam r@5 | lecture r@5 |
+|---|---|---|---|---|---|---|
+| without the book (before and after) | 0.405 | **0.838** | 0.892 | **0.571** | 1.00 | 0.875 |
+| with the book inside the course | 0.351 | **0.784** | 0.865 | **0.518** | 0.50 | 0.833 |
+
+Book pages appear 41 times among the stored top hits of the run with the book. The eval questions
+are about lectures, labs and the exam, so the book's pages compete for the same top-5 slots
+(crowding out): r@5 −5.4 pp, MRR −5.3 pp. This is the effect predicted in the backlog before the
+book was ingested. **Decision:** the book stays a separate course for now (K16 source type per chunk
++ a filter is the real fix).
+
+**Observations:** *(user)*
+
+
+## A5 — exercises and exam questions at every ingest (2026-12-16/17, heuristics v0)
+
+**Setup:** `doctype.py` (type per file from the path) + `exercises.py` (book detector: "C.N Exercises"
+sections with unbroken numbering; exam detector: "Question N" / "QN.", points, sub-tasks, marked answers,
+max points from the cover; figure references linked to the caption page). No LLM. Run on the three
+course folders; the one-off `book_exercises.py` JSON (TOC + offset 27) is the reference for the book.
+
+| Check | Result |
+|---|---|
+| Book, ch. 2–22: same number + PDF page as the reference | **159 / 159** (179 found in total: ch. 23–24 too) |
+| Book: exercises with a figure reference / caption page found | 36 / 35 (Figure 16.13: caption not found → null) |
+| DAT575 lectures | 0 items |
+| DAT575 exam | 10 questions, points sum 100 = cover, answer pages found, all high confidence |
+| DAT278 exams | 51 questions in 7 of 9 exams; 2 formats not recognised (0, with a note) |
+| DAT278 solution boundary (after a second try: "Sample Answer", "Question N.M:" sections, a question ending at its points) | 5 of 6 unmarked exams separated; 240113 (points first) + 1 multiple-choice question stay `solution_in_text` |
+| Retrieval (dev) after re-index | r@5 0.838, MRR 0.571 (unchanged; chunk hashes identical) |
+
+Bugs found by the real data, all fixed: "Answer" and "(20 points)" were removed as boilerplate (they repeat
+on many pages); "Question 3Flow" (no space); "This Page Intentionally Left Blank" counted as a figure page;
+captions starting with a digit; a multiple-choice answer sheet glued to the last question.
+
+**Observations:** *(user)*

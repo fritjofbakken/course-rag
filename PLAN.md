@@ -93,7 +93,7 @@ Evidence = commit(s) + eval/report row or scenario log. Full specs of later task
 | A2 | Track A (server side): `list_courses()` (files, pages, chunks per course; JSON) | later (P3) | |
 | A3 | Track A (server side): `list_files(course)` (file, format, pages, sha256, folder; JSON) | later (P3) | |
 | A4 | Track A (server side): `get_page_text(course, file, page)` with OCR marking and `cite as:` (= T3) | later (P3) | |
-| A5 | Track A (server side): `list_exercises(course)` from `~/.course-rag/exercises/<course>.json` | after v1 | |
+| A5 | Track A (server side): `list_exercises(course)` from `~/.course-rag/exercises/<course>.json` | done (v0, heuristics) | A5 commit 2026-12-17; `doctype.py`, `exercises.py` run at every ingest; tools `list_files`, `list_exercises`, `exam_weights`, `mark_reviewed`, `edit_exercise`; book: 159/159 same number + PDF page as the one-off JSON (35/36 figure captions found); DAT575 exam 10 questions, 100/100 points; DAT278 51 questions in 7 of 9 exams; 153 tests green; dev r@5 0.838, MRR 0.571 unchanged |
 | A6 | Track A (server side): `add_material(course, path)`, background job (needs S4 + atomic index write) | done (v0: full re-ingest per course, S4 later) | A6/A7 commit 2026-12-16; `material.py`, `pipeline.py` (one code path with the CLI), atomic `save_index` + lock; 120 tests green; migration: chunks identical (hash), dev r@5 0.838, MRR 0.571 unchanged |
 | A7 | Track A (server side): `ingest_status(job_id)` | done | A6/A7 commit 2026-12-16; in-memory job table (lost when the Claude app quits) |
 | A8 | Track A (server side): `remove_file(course, file)` (destructive) | after v1 | |

@@ -172,6 +172,18 @@ with JSON; errors are a `ToolError` with one sentence the user can read.
 - **A5 (after v1)** `list_exercises(course)`: reads `~/.course-rag/exercises/<course>.json` and returns
   the fields as they are; missing file → empty list. **Note:** the JSON itself carries `file` (written
   by the extraction script), so the server never guesses the book's file name.
+  **Done 2026-12-17 (v0, heuristics, no LLM):** `exercises.py` runs at every ingest (CLI and
+  add_material) on files with doc_type book or exam (`doctype.py`, from the path; K16 in part) and
+  writes the JSON itself, so no script is needed. Also built: `list_files` (A3 in part: no format/folder
+  fields), `exam_weights` (K4 in part: per exam and question, no topic), `mark_reviewed`,
+  `edit_exercise` (corrections survive a new ingest; K12 in part: questions, sub-tasks, points,
+  answer pages, no grade limits). **Limits:** only known formats ("C.N Title." book exercises;
+  "Question N" / "QN." exams); Inspera exports ("1 DC1") and code-labelled items ("SOF1") give 0
+  with a note; solutions that are not marked and do not end at the points stay in the text
+  (`solution_in_text: true`, low confidence). Splitting with an LLM = Track B.
+- **Topic per exam question** (for `exam_weights` per topic): embed each question and match it
+  against the course's doc_type lecture pages; measure against the user's own labels first.
+- **doc_type `workshop`** (8 DAT278 files are "other" today), if exercises are ever read from them.
 - **A6 (after v1)** `add_material(course, path)`, writing: a path on the Mac, never file content;
   types = `SUPPORTED_EXTENSIONS` + `.zip`; resolve the path (symlinks) and refuse anything outside
   `~`; keep the zip-slip check; a max size. Pitfall: `ingest_zip` removes files missing from the new
@@ -191,6 +203,10 @@ with JSON; errors are a `ToolError` with one sentence the user can read.
 - *Terms:* background job, job id, idempotent, atomic write, race condition.
 
 ### Track B (v1.5) — answer evals, tracing, agent
+- **LLM fallback (local model) for exercise extraction:** for files where the rules in `exercises.py`
+  give 0 items (e.g. Inspera exports) or low confidence (solution in the text). The model proposes the
+  split; the server checks that every text is really on its page (like K20) before saving, and the
+  items start as `reviewed: false`. Measure precision/recall against hand-labelled exams.
 - **B0 baseline:** plain Python loop: retrieve → prompt a local LLM (Ollama) → answer with
   citations. No framework.
 - **B1 answer evals:** ~20 questions with reference answers. Metrics: faithfulness (no claims
@@ -333,3 +349,6 @@ there, K1–K11 from that README). Nothing here is built now.
 - **Lost hyphens in exercise text** ("deadlock-free" → "deadlockfree" at a line break) (low priority).
 - **Manual index backup (`index.json.bak`)** → atomic write of `index.json` (pair with S4).
 - **Restart of the Claude app after ingest** → K5.
+- **The same file in two courses goes unnoticed** (the book was added to DAT575 while it was
+  already in DAT575-bok; dev r@5 0.838 → 0.784) → `add_material` warns when a file with the same SHA-256
+  already exists in another course.

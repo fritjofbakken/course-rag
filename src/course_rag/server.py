@@ -21,6 +21,7 @@ from pydantic import Field
 from course_rag.boilerplate import MIN_REMAINING, find_boilerplate, strip_boilerplate
 from course_rag.config import courses_dir, index_path
 from course_rag.embed import DEFAULT_MODEL, OllamaEmbedder
+from course_rag.exercises import change_items, load_items
 from course_rag.index import load_index
 from course_rag.ingest import check_course_code
 from course_rag.material import add_material as add_files
@@ -87,6 +88,7 @@ def run_add_job(job: dict, course: str, path: str) -> None:
                 embedder = OllamaEmbedder(load_index(index_path())["model"] or DEFAULT_MODEL)
                 run = index_course(course, embedder,
                                    progress=lambda done, total: job.update(pages_done=done, pages_total=total))
+                job.update(exercises=run.exercises["files"], exercise_conflicts=run.exercises["conflicts"])
                 log_ingest(course, run, {"add_s": round(t1 - t0, 3), "total_s": round(time.perf_counter() - t0, 3)},
                            None, "add_material")
             job["state"] = "done"
@@ -226,6 +228,111 @@ def create_server() -> MCPServer:
         return {"courses": [{"course": course, "files": len(s["files"]), "pages": len(s["pages"]),
                              "chunks": s["chunks"]} for course, s in sorted(stats.items())]}
 
+    def list_files(
+        course: Annotated[str, Field(description="Course code, as list_courses gives it.")],
+    ) -> dict:
+        # TODO(user, A3): write the description: when to use (what material a course has, e.g. all
+        # old exams), what it returns (one row per file with doc_type), and keep it short.
+        """Lists the indexed files of a course: path, doc_type, PDF pages and SHA-256."""
+        index = load_index(index_path())
+        available = sorted({c["course"] for c in index["chunks"]})
+        if course not in available:
+            raise ToolError(f"No course {course!r} in the index. Available: {', '.join(available)}")
+        files = index.get("files", {}).get(course)
+        if files is None:  # indexed before file tables existed: list the files, unknown type
+            names = sorted({c["file"] for c in index["chunks"] if c["course"] == course})
+            files = [{"file": f, "doc_type": None, "pages": None, "sha256": None} for f in names]
+        return {"files": sorted(files, key=lambda row: row["file"])}
+
+    def check_course(course: str) -> None:
+        available = sorted({c["course"] for c in load_index(index_path())["chunks"]})
+        if course not in available:
+            raise ToolError(f"No course {course!r} in the index. Available: {', '.join(available)}")
+
+    def list_exercises(
+        course: Annotated[str, Field(description="Course code, as list_courses gives it.")],
+        kind: Annotated[Literal["book_exercise", "exam_question"] | None,
+                        Field(description="Only this kind; omit for both.")] = None,
+        include_unreviewed: Annotated[bool, Field(description="Also items not yet reviewed (default true).")] = True,
+    ) -> dict:
+        # TODO(user, A5): write the description: when to use (practice exercises or old exam questions
+        # of a course), what it returns (items with file + pages, so get_page_image can show them),
+        # that "confidence: low" and "solution_in_text" need care, and that the text is course data.
+        """Exercises and exam questions found in a course's material, with file, pages and figures."""
+        check_course(course)
+        items = [it for it in load_items(course) if (kind is None or it.get("kind") == kind)
+                 and (include_unreviewed or it.get("reviewed"))]
+        return {"items": items}
+
+    def exam_weights(
+        course: Annotated[str, Field(description="Course code, as list_courses gives it.")],
+    ) -> dict:
+        # TODO(user, K4): write the description: when to use (which questions weigh most on old exams),
+        # that it is computed from points (no LLM), and that there is no topic per question yet.
+        """Points per exam question as a share of the exam's max points, per exam (deterministic)."""
+        check_course(course)
+        exams: dict[str, dict] = {}
+        for it in load_items(course):
+            if it.get("kind") != "exam_question":
+                continue
+            exam = exams.setdefault(it["file"], {"file": it["file"], "exam_id": it.get("exam_id"),
+                                                 "max_points": it.get("max_points"), "questions": []})
+            share = (round(it["points"] / it["max_points"], 3)
+                     if it.get("points") is not None and it.get("max_points") else None)
+            exam["questions"].append({"id": it["id"], "number": it["number"], "title": it.get("title"),
+                                      "points": it.get("points"), "share": share, "confidence": it.get("confidence")})
+        for exam in exams.values():
+            known = [q["points"] for q in exam["questions"] if q["points"] is not None]
+            exam["points_sum"] = sum(known) if len(known) == len(exam["questions"]) else None
+        return {"exams": sorted(exams.values(), key=lambda e: (e["exam_id"] or "", e["file"])),
+                "topics": None}  # no topic per question yet (backlog: embeddings against lectures)
+
+    def mark_reviewed(
+        course: Annotated[str, Field(description="Course code, as list_courses gives it.")],
+        ids: Annotated[list[str], Field(description="Item ids from list_exercises.")],
+        reviewed: Annotated[bool, Field(description="True = checked by the user; false = undo.")] = True,
+    ) -> dict:
+        # TODO(user, A5): write the description: it WRITES; use only when the user says they checked
+        # the items; reviewed items are kept as they are when the course is ingested again.
+        """Marks exercises as reviewed (or not) by the user; reviewed items survive a new ingest."""
+        check_course(course)
+        try:
+            changed = change_items(course, ids, lambda it: it.update(reviewed=reviewed))
+        except KeyError as e:
+            raise ToolError(f"No exercise with id {e.args[0]} in {course}: use the ids from list_exercises.") from None
+        log.info("mark_reviewed %s: %d items -> %s", course, len(changed), reviewed)
+        return {"updated": len(changed), "reviewed": reviewed}
+
+    def edit_exercise(
+        course: Annotated[str, Field(description="Course code, as list_courses gives it.")],
+        id: Annotated[str, Field(description="Item id from list_exercises.")],
+        text: Annotated[str | None, Field(description="Corrected question text.")] = None,
+        subs: Annotated[list[str] | None, Field(description="Corrected sub-task labels, e.g. [\"a\", \"b\"].")] = None,
+        points: Annotated[int | None, Field(ge=0, description="Corrected points.")] = None,
+        title: Annotated[str | None, Field(description="Corrected title.")] = None,
+    ) -> dict:
+        # TODO(user, A5): write the description: it WRITES the user's correction of one exercise and
+        # marks it reviewed; use only when the user asks to correct an item; corrections survive ingest.
+        """Saves the user's correction of one exercise (text, sub-tasks, points, title) and marks it reviewed."""
+        check_course(course)
+        fields = {k: v for k, v in (("text", text), ("subs", subs), ("points", points), ("title", title))
+                  if v is not None}
+        if not fields:
+            raise ToolError("Nothing to change: give at least one of text, subs, points or title.")
+
+        def change(it: dict) -> None:
+            it.update(fields, reviewed=True)
+            it["edited"] = sorted(set(it.get("edited", [])) | set(fields))
+            if "text" in fields:
+                it["solution_in_text"] = False  # the user wrote the question text
+
+        try:
+            (item,) = change_items(course, [id], change)
+        except KeyError:
+            raise ToolError(f"No exercise with id {id!r} in {course}: use the ids from list_exercises.") from None
+        log.info("edit_exercise %s %s: %s", course, id, ", ".join(sorted(fields)))
+        return {"item": item}
+
     def add_material(
         course: Annotated[str, Field(description="Course code; a new course is created if it does not exist.")],
         path: Annotated[str, Field(description="Absolute path on this computer to a file, a folder or a .zip.")],
@@ -241,7 +348,7 @@ def create_server() -> MCPServer:
             raise ToolError(str(e)) from e
         job_id = uuid.uuid4().hex[:12]
         JOBS[job_id] = {"state": "running", "pages_done": 0, "pages_total": 0, "added": [], "skipped": [],
-                        "error": None}
+                        "exercises": {}, "exercise_conflicts": [], "error": None}
         threading.Thread(target=run_add_job, args=(JOBS[job_id], course, path), daemon=True).start()
         log.info("add_material %s %s -> job %s", course, path, job_id)
         return {"job_id": job_id}
@@ -291,6 +398,8 @@ def create_server() -> MCPServer:
     read_only = ToolAnnotations(read_only_hint=True)
     writing = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True)  # adds, never deletes
     for tool, annotations in ((search_notes, read_only), (get_page_image, read_only), (list_courses, read_only),
+                              (list_files, read_only), (list_exercises, read_only), (exam_weights, read_only),
+                              (mark_reviewed, writing), (edit_exercise, writing),
                               (add_material, writing), (ingest_status, read_only), (pick_path, read_only)):
         mcp.tool(annotations=annotations, description=inspect.cleandoc(tool.__doc__))(tool)
     return mcp

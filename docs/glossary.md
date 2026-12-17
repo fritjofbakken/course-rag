@@ -795,3 +795,21 @@ Template:
 **Used in:** A6 — add_material copies into .<course>.adding first and moves files in only after the checks.
 **Effect:** –
 **Related:** atomic write, race condition
+
+### Structured extraction
+**Definition (my words):**
+**Used in:** A5 — exercises.py (exercises and exam questions found at every ingest).
+**Effect:** –
+**Related:** doc_type, confidence, LLM fallback (Track B)
+
+### Rule-based extraction (heuristics)
+**Definition (my words):**
+**Used in:** A5 — exercises.py (exercises and exam questions found at every ingest).
+**Effect:** –
+**Related:** doc_type, confidence, LLM fallback (Track B)
+
+### Running header
+**Definition (my words):**
+**Used in:** A5 — exercises.py (exercises and exam questions found at every ingest).
+**Effect:** –
+**Related:** doc_type, confidence, LLM fallback (Track B)

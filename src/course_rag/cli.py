@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from course_rag.chunk import MAX_CHARS
-from course_rag.config import courses_dir, eval_set_path, index_path, results_path, runs_dir
+from course_rag.config import courses_dir, eval_set_path, exercises_path, index_path, results_path, runs_dir
 from course_rag.evals import evaluate, load_eval_set, summarize
 from course_rag.embed import DEFAULT_BATCH_SIZE, DEFAULT_PREFIX_VERSION, QUERY_TASKS, OllamaEmbedder
 from course_rag.index import load_index
@@ -200,6 +200,13 @@ def run_ingest(args: argparse.Namespace) -> None:
               f"{run.times['embed_s'] / n * 1000:.0f} ms/chunk", file=sys.stderr)
     print(f"Index: {run.size / 1e6:.1f} MB on disk ({n} chunks for {args.course}) "
           f"-> {index_path()}", file=sys.stderr)
+    ex = run.exercises
+    if ex["files"]:
+        print(f"Exercises: {sum(ex['files'].values())} -> {exercises_path(args.course)}", file=sys.stderr)
+        for file, n in sorted(ex["files"].items()):
+            print(f"  {n:>4}  {file}", file=sys.stderr)
+    for line in ex["notes"] + [f"{c['id']}: {c['reason']}" for c in ex["conflicts"]]:
+        print(f"  note: {line}", file=sys.stderr)
     t = run.times
     print(f"Time: unzip {t1 - t0:.2f} s, extract {t['extract_s']:.2f} s, chunk {t['chunk_s']:.2f} s, "
           f"embed {t['embed_s']:.2f} s, store {t['store_s']:.2f} s, total {t5 - t0:.2f} s", file=sys.stderr)

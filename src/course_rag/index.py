@@ -46,7 +46,8 @@ def load_index(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
-def save_index(path: Path, course: str, chunks: list[Chunk], vectors: list[list[float]], model: str) -> int:
+def save_index(path: Path, course: str, chunks: list[Chunk], vectors: list[list[float]], model: str,
+               files: list[dict] | None = None) -> int:
     """Replace one course in the index; other courses stay. Returns the file size in bytes.
 
     Atomic write: the new index goes to a temp file in the same folder, then os.replace swaps it in.
@@ -55,10 +56,11 @@ def save_index(path: Path, course: str, chunks: list[Chunk], vectors: list[list[
     if len(chunks) != len(vectors):
         raise ValueError(f"{len(chunks)} chunks but {len(vectors)} vectors")
     with write_lock(path):  # read-modify-write: two writers must not both start from the same old index
-        return _save_locked(path, course, chunks, vectors, model)
+        return _save_locked(path, course, chunks, vectors, model, files)
 
 
-def _save_locked(path: Path, course: str, chunks: list[Chunk], vectors: list[list[float]], model: str) -> int:
+def _save_locked(path: Path, course: str, chunks: list[Chunk], vectors: list[list[float]], model: str,
+                 files: list[dict] | None) -> int:
     index = load_index(path)
     others = [c for c in index["chunks"] if c["course"] != course]
     if others and index["model"] != model:
@@ -75,6 +77,11 @@ def _save_locked(path: Path, course: str, chunks: list[Chunk], vectors: list[lis
         dim=len(vectors[0]) if vectors else index["dim"],
         chunks=others + new,
     )
+    # One row per file of the course (doc_type, pages, sha256; K16, A3). Replaced with the course's
+    # chunks; a caller without the table drops the old one rather than keep a stale one.
+    index.setdefault("files", {}).pop(course, None)
+    if files is not None:
+        index["files"][course] = files
     tmp = path.with_name(path.name + ".tmp")
     try:
         tmp.write_text(json.dumps(index))
