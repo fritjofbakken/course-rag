@@ -5,9 +5,8 @@ Stack: Python, uv, Ollama (qwen3-embedding:0.6b), (later stage: ChromaDB), MCP P
 
 
 ## Why this project exists (read this first)
-This is a learning project, not a delivery project. My goal is to understand the core parts
-well enough to explain them in a job interview, and to learn how to use AI tools well
-(Claude Code, MCP, evals), not just to get working code. I'm not an experienced programmer.
+This is a learning project, not a delivery project. My goal is to understand the core parts well enough to explain them, and to learn how to use
+AI tools well (Claude Code, MCP, evals), not just to get working code.
 
 ## How to help me
 - I want to understand principles, not write all code myself. You may write code, but explain carefully: above all WHAT the code is for (its role in the pipeline), then how it works and why.
