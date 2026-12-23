@@ -221,6 +221,14 @@ with JSON; errors are a `ToolError` with one sentence the user can read.
   source type and chapter per chunk (K16), per-file page offset / `slide_to_page` (K17, D18),
   `verify_citation` (K20); a generic exercise-extraction script (today: one book, `OFFSET = 27`).
 - *Terms:* background job, job id, idempotent, atomic write, race condition.
+- **Exam extraction fixes (found 2026-12-17, DAT278 diagnosis):**
+  - "max points not found on the cover page" on all 5 questions of the 18 Jan 2025 exam
+    (`DAT278_DIT056_250118_Solution.pdf`) → all `confidence: low`. Diagnose first: how does that cover
+    page state the max points (a `MAX_POINTS` pattern that is missing, or not on page 1)?
+  - Titles for exams without topic headings (21 Aug 2025, "Q2. (5 pts) What is ..."): today the rest of
+    the header line is the title only if ≤ 60 chars, so most get `title: null` ("Fråga N" in the app)
+    and a few get a short first sentence as title. Options: the section heading above ("Section 2: CPU
+    and HW optimizations"), or an honest null everywhere in that format. **(user decides)**
 
 ### Track B (v1.5) — answer evals, tracing, agent
 - **LLM fallback (local model) for exercise extraction:** for files where the rules in `exercises.py`

@@ -45,6 +45,7 @@ MAX_POINTS = [re.compile(r"\b(\d+)\s*(?:points|poäng)\s+(?:in total|totalt)", r
               re.compile(r"maximum (?:grade|score|points)\b[^\n.]*?\bis\s+(\d+)\s*(?:points|poäng|p)\b", re.I)]
 SUB_STYLES = [re.compile(r"^\(([a-h])\)\s"), re.compile(r"^([a-h])\)\s"), re.compile(r"^\(([ivx]{1,4})\)\s")]
 SUB_SEQUENCES = ["abcdefgh", ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"]]
+LINE_LABEL = re.compile(r"^(?:Q?\d+\.\d+\.?\s|\(?[a-hA-D]\)\s|\([ivx]{1,4}\)\s)")  # "1.2.", "Q1.2", "a)", "A)", "(ii)"
 FIG_REF = re.compile(r"\b(?:Figure|Fig\.)\s*(\d+(?:\.\d+)*)")
 CAPTION = re.compile(r"^(?:Figure|FIGURE|Fig\.)\s*(\d+(?:\.\d+)*)\s+[A-Z0-9]")  # "Figure 6.11 Looping ..."
 FIG_PHRASE = re.compile(r"\b(?:depicted|shown|illustrated|drawn)\s+(?:below|bellow|above)\b|"
@@ -88,7 +89,8 @@ def thin_pages(pages: dict[int, str]) -> set[int]:
 
 def join_lines(lines: list[Line], hyphenated: set[str]) -> str:
     """One text. A word broken at a line end ("aver-" + "age") is joined, but the hyphen is kept when
-    the file writes that word with a hyphen elsewhere ("deadlock-free")."""
+    the file writes that word with a hyphen elsewhere ("deadlock-free"). A line that starts with a
+    label (sub-task or option) starts a new line; other PDF line breaks are only wrapping: a space."""
     out = ""
     for _, line in lines:
         if out.endswith("-") and line[:1].islower():
@@ -96,7 +98,8 @@ def join_lines(lines: list[Line], hyphenated: set[str]) -> str:
             keep = head and tail and f"{head[1]}-{tail[0]}".lower() in hyphenated
             out = out + line if keep else out[:-1] + line
         else:
-            out = f"{out} {line}" if out else line
+            sep = "\n" if LINE_LABEL.match(line) else " "
+            out = out + sep + line if out else line
     return out
 
 
@@ -228,7 +231,8 @@ def question(file: str, n: int, header: Line, body: list[Line], solution_file: b
         rest, body = f"{rest} {body[0][1]}", body[1:]
     points = parse_points(rest)
     title = POINTS.sub("", rest).strip(" :-")
-    sub_style = re.compile(rf"^Q{n}\.(\d+)\b")
+    # "Q1.2 ..." or "1.2. ..." / "1.2 ..." (number + space or dot: "1.25W" and "1.5," are not sub-tasks)
+    sub_style = re.compile(rf"^(?:Q{n}\.|{n}\.(?=\d+\.?\s))(\d+)\b")
     asked, answer_pages, in_answer, warnings = [header], set(), False, []
     for page, line in body:  # keep the question, drop marked answers (until the next sub-task)
         if ANSWER_SHEET.match(line):

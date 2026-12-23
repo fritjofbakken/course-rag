@@ -16,6 +16,7 @@ courses/
 .course-rag/
 .chroma/
 .data/
+tests/fixtures/local/
 
 # Python / build
 .venv/

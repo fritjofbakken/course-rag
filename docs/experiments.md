@@ -370,3 +370,23 @@ q12 and q37 are the two Swedish questions (both missed; q37 is also informal wit
 alone: r@5 0.88 (n=8). One question = 0.07 in r@5, so the gap to dev (0.13) is about two questions.
 
 **Observations:** *(user)*
+
+## A5 fix 1 — sub-tasks numbered "1.1." without "Q" (2026-12-17)
+
+**Diagnosis:** PDF text and question boundaries were right; the sub-task style only knew `Q1.1`, so
+"1.1. … a) b) c) d)" gave `subs: null` (a)–d) repeat → options, correctly not sub-tasks).
+**Change:** `sub_style` in `question()` also accepts `N.M.` / `N.M ` (digits + dot/space, so "1.25W" is no label).
+**Prediction:** 22 Aug 2024 q1 and 3 Apr 2024 q2–q5 get subs; nothing else changes.
+
+| DAT278 exam questions (n=51) | with `subs` | `confidence: low` |
+|---|---|---|
+| before | 17 | 11 |
+| after | **23** | 12 |
+
+New subs: 22 Aug 2024 q1 (1–5), 3 Apr 2024 q1 (1–10), q2–q4 (1–6), q5 (1–3). The +1 low is 3 Apr q5:
+"sub-task points add up to 30, not 20" — true to the exam ("answer two (2) out of the three (3)").
+Side effect: 3 Apr q5 text 525 → 1708 chars: 5.2 and 5.3 were missing before (everything after "(10p)"
+counted as solution because "5.2." was no sub-task boundary). Regression test on a git-ignored local
+fixture: `tests/test_exercises_local.py` (fails without the fix, skipped in CI).
+
+**Observations:** *(user)*
