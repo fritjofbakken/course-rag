@@ -1,7 +1,7 @@
 # course-rag
 
 Local RAG over my course material (Canvas zips), with an MCP server that Claude Code calls.
-Stack: Python, uv, Ollama (qwen3-embedding:0.6b), (later stage: ChromaDB), MCP Python SDK, pytest, GitHub Actions.
+Stack: Python, uv, Ollama (qwen3-embedding:0.6b), local JSON index, MCP Python SDK, pytest, GitHub Actions.
 
 
 ## Why this project exists (read this first)
@@ -51,6 +51,6 @@ AI tools well (Claude Code, MCP, evals), not just to get working code.
 - `docs/experiments.md` (lab journal), `docs/glossary.md`, `docs/results.jsonl` (run log).
 - `/iteration`: the lab template. `/handoff`: end of a task.
 
-## Commands (planned, not all exist yet)
+## Commands
 - `uv run pytest`
-- `uv run course-rag ingest | list | search | remove | eval | serve`
+- `uv run course-rag ingest | search | eval | report | serve`

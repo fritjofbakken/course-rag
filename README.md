@@ -2,14 +2,14 @@
 
 Local, private search over your own course material, exposed to Claude Code through an MCP server.
 
-Download a course from Canvas as a zip, index it with one command, and then ask Claude Code questions about it. Answers point back to the source file and page. Everything except the final answer runs locally and for free.
+Download a course from Canvas as a zip, index it with one command, and then ask Claude Code questions about it. Answers point back to the source file and page. Indexing and search run locally and for free; Claude only sees the text the tools return.
 
 > **Status:** v0.0.2, a mini-release. It works for my own courses; v1 is still under development.
 
 ## How it works
 
-1. **Ingest:** unpack the zip (or add files and folders later), extract text from PDF, PowerPoint and Word files, with page numbers.
-2. **Chunk:** one chunk per page (slide or PDF page), so every hit has an exact source page.
+1. **Ingest:** unpack the zip (or add files and folders later) and extract text from PDF, Word, and text/code files. Only PDFs have page numbers; the other formats are cited by line range. PowerPoint files are skipped.
+2. **Chunk:** one chunk per PDF page; a Word, text or code file is one chunk. A chunk longer than 6,000 characters is cut there (`MAX_CHARS` in `chunk.py`), and the rest is not indexed.
 3. **Clean:** remove boilerplate that repeats on many pages (headers, footers); OCR the text in images on thin pages (macOS Vision).
 4. **Embed:** turn each chunk into a vector with a local embedding model (`qwen3-embedding:0.6b` via Ollama).
 5. **Store:** save vectors, text and metadata (course, file, page, document type) in a local JSON index.
@@ -18,16 +18,26 @@ Download a course from Canvas as a zip, index it with one command, and then ask 
 
 ## Design choices
 
-<!-- TODO(user): check these sentences against v0.0.2 (JSON index, not ChromaDB; CLI ingest replaces a course, add_material skips files by SHA-256). -->
+<!-- TODO(user): check these sentences against v0.0.2 (JSON index, not ChromaDB; CLI ingest replaces a course, add_material skips files by SHA-256).
+Removed until rewritten: "Idempotent indexing" (ingest/add_material re-index the whole course) and
+"Measured, not guessed" (chunk size and embedding model were never measured; Q1, Q12, OCR, Q9 were). -->
 
 - **Local-first:** the course material and the index never leave your machine and are never committed to this repo (see `.gitignore`).
 - **One collection, metadata filters:** all courses live in one index and are filtered by course code.
-- **Idempotent indexing:** chunk ids are derived from course, file, page and chunk number, and files are tracked by SHA-256 hash, so re-running only processes new or changed files.
-- **Measured, not guessed:** retrieval quality is evaluated with recall@k on my own test questions, so changes (chunk size, embedding model) can be compared with numbers.
 
 ## Roadmap
 
-- [ ] **v1:** ingest, search, MCP server, recall@k evals, tests, CI
+- **v1**
+  - [x] Ingest
+  - [x] Search
+  - [x] MCP server
+  - [x] Evals: recall@k and MRR
+  - [x] Tests
+  - [x] CI (GitHub Actions)
+  - [ ] Synthetic eval (self-made fixtures) that runs in CI
+  - [ ] Answer spot check: 10 eval questions through the MCP tool, each marked correct / cited / grounded
+  - [ ] README screenshot and CI badge
+  - [ ] Tag `v0.1.0` and test the install from a clean folder
 - [ ] **v1.5:** a small LangGraph agent and answer-quality evals
 - [ ] **v2:** faster vector search in C with OpenMP and SIMD
 
@@ -50,13 +60,19 @@ Questions are split into **dev** (used for every decision) and **test** (held ou
   questions that need two pages (one page found, not both).
 - Every run is logged in `docs/results.jsonl`; method and error analysis in `docs/experiments.md`.
 
-## Install (planned)
+## Install
 
 Requires [uv](https://docs.astral.sh/uv/), [Ollama](https://ollama.com) and Claude Code.
+`<COURSE>` is a course code, for example `DAT575`.
 
 ```bash
+git clone https://github.com/fritjofbakken/course-rag.git
+cd course-rag
+uv sync
 ollama pull qwen3-embedding:0.6b
-uv tool install "git+https://github.com/fritjofbakken/course-rag.git@v0.0.2"
+uv run course-rag ingest <COURSE> <path/to/canvas-export.zip>
+uv run course-rag search "your question" --course <COURSE>
+claude mcp add --transport stdio --scope user course-notes -- uv run --directory <path/to/course-rag> course-rag serve
 ```
 
 ## Study sessions
@@ -72,6 +88,10 @@ Search the course material with `search_notes` first, before answering from gene
 Without it, Claude sometimes answered a course calculation from general knowledge without searching;
 with it, it searched 3/3 times (`docs/experiments.md`, T5). Register the MCP server at user scope
 (`claude mcp add -s user …`) so it is available in that folder.
+
+<!-- TODO(user): add this section with which parts you did yourself and which parts Claude Code wrote.
+## Built with AI assistance
+-->
 
 ## License
 
